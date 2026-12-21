@@ -20,13 +20,15 @@ const KIND_LABEL: Record<AgentJobKind, string> = {
   verify: "Second opinion",
   lessons: "Lessons",
   playbook: "Playbook draft",
+  poc: "PoC script",
 };
 
 function verdictVariant(j: AgentJob): "default" | "secondary" | "destructive" | "outline" {
   if (j.status === "failed") return "destructive";
   if (j.status === "running") return "outline";
   if (j.verdict === "disputed") return "destructive";
-  if (j.verdict === "confirmed") return "default";
+  if (j.verdict === "confirmed" || j.verdict === "reproduced") return "default";
+  if (j.verdict === "not_reproduced") return "destructive";
   return "secondary";
 }
 
@@ -245,6 +247,7 @@ function JobsCard({ refreshKey, onChange }: { refreshKey: number; onChange: () =
               <NativeSelectOption value="verify">Second opinion on a finding</NativeSelectOption>
               <NativeSelectOption value="playbook">Playbook from a finding</NativeSelectOption>
               <NativeSelectOption value="lessons">Lessons from a task</NativeSelectOption>
+              <NativeSelectOption value="poc">PoC script for a finding</NativeSelectOption>
             </NativeSelect>
           </div>
           <div className="grid gap-1.5">

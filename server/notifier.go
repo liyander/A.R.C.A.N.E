@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/notify"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/notify"
 )
 
 // Global setting keys (stored in the settings key-value table; no new table needed).

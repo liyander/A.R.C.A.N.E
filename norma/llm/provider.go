@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"encoding/json"
 	"context"
 	"fmt"
 	"iter"
@@ -32,6 +33,9 @@ type StreamEvent struct {
 	Text       string // text/thinking/tool_input JSON fragment
 	ToolID     string // tool_use_start
 	ToolName   string // tool_use_start
+	// Extra is opaque provider data for the current tool call (see
+	// ContentBlock.Extra), set on tool_use_start or tool_input_delta.
+	Extra json.RawMessage
 	StopReason string // message_delta
 	Usage      Usage  // message_start / message_delta
 }
@@ -208,6 +212,9 @@ func NewProvider(cfg Config) (Provider, error) {
 	}
 }
 
+// responseHeaderTimeout bounds how long a model API may take to start answering.
+const responseHeaderTimeout = 5 * time.Minute
+
 // defaultHTTPClient builds the built-in HTTP client. A non-empty proxy
 // ("http://", "https://" or "socks5://") routes every request through it;
 // an empty proxy falls back to the standard *_PROXY environment variables
@@ -215,6 +222,11 @@ func NewProvider(cfg Config) (Provider, error) {
 // http.DefaultTransport so it keeps the standard timeouts and connection pool.
 func defaultHTTPClient(proxy string) (*http.Client, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+	// A provider that accepts the connection but never answers (an overloaded
+	// free endpoint queueing requests) would otherwise hang the caller forever:
+	// no error means no retry and no failover to the next profile. Generous
+	// enough for a slow non-streaming completion; streams send headers at once.
+	tr.ResponseHeaderTimeout = responseHeaderTimeout
 	if proxy == "" {
 		tr.Proxy = http.ProxyFromEnvironment
 		return &http.Client{Transport: tr}, nil

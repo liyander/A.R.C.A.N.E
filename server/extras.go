@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/reverse"
-	"github.com/Autumn-27/artex/traffic"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/reverse"
+	"github.com/liyander/A.R.C.A.N.E/traffic"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Extra features: shared target memory, secrets in recorded traffic, recorded

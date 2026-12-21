@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/llmrec"
-	"github.com/Autumn-27/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/llmrec"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
 	"github.com/google/uuid"
 )
 

@@ -24,6 +24,9 @@ type oaToolCall struct {
 	ID       string `json:"id"`
 	Type     string `json:"type"`
 	Index    int    `json:"index,omitempty"`
+	// ExtraContent is replayed verbatim: Gemini returns the call's thought
+	// signature here ({"google":{"thought_signature":"..."}}) and requires it back.
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 	Function struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
@@ -89,7 +92,7 @@ func toOpenAIMessages(system string, msgs []Message) []oaMessage {
 					// lives in b.Thinking (not b.Text) — see ContentBlock.
 					reasoning.WriteString(b.Thinking)
 				case BlockToolUse:
-					tc := oaToolCall{ID: b.ID, Type: "function"}
+					tc := oaToolCall{ID: b.ID, Type: "function", ExtraContent: b.Extra}
 					tc.Function.Name = b.Name
 					tc.Function.Arguments = string(b.Input)
 					if tc.Function.Arguments == "" {
@@ -477,7 +480,7 @@ func parseOpenAIResponse(raw []byte) (Message, string, Usage, error) {
 		if strings.TrimSpace(in) == "" {
 			in = "{}"
 		}
-		blocks = append(blocks, ContentBlock{Type: BlockToolUse, ID: tc.ID, Name: tc.Function.Name, Input: []byte(in)})
+		blocks = append(blocks, ContentBlock{Type: BlockToolUse, ID: tc.ID, Name: tc.Function.Name, Input: []byte(in), Extra: nonNullJSON(tc.ExtraContent)})
 	}
 	return Message{Role: RoleAssistant, Content: blocks}, mapOpenAIFinish(ch.FinishReason), usage, nil
 }
@@ -550,12 +553,14 @@ func parseOpenAIFrame(data string, started map[int]bool) (evs []StreamEvent, sto
 		evs = append(evs, StreamEvent{Type: SETextDelta, Text: ch.Delta.Refusal})
 	}
 	for _, tc := range ch.Delta.ToolCalls {
+		extra := nonNullJSON(tc.ExtraContent)
 		if !started[tc.Index] && (tc.ID != "" || tc.Function.Name != "") {
 			started[tc.Index] = true
-			evs = append(evs, StreamEvent{Type: SEToolUseStart, ToolID: tc.ID, ToolName: tc.Function.Name})
+			evs = append(evs, StreamEvent{Type: SEToolUseStart, ToolID: tc.ID, ToolName: tc.Function.Name, Extra: extra})
+			extra = nil
 		}
-		if tc.Function.Arguments != "" {
-			evs = append(evs, StreamEvent{Type: SEToolInputJSON, Text: tc.Function.Arguments})
+		if tc.Function.Arguments != "" || extra != nil {
+			evs = append(evs, StreamEvent{Type: SEToolInputJSON, Text: tc.Function.Arguments, Extra: extra})
 		}
 	}
 	if ch.FinishReason != "" {
@@ -575,4 +580,13 @@ func mapOpenAIFinish(r string) string {
 	default:
 		return r
 	}
+}
+
+// nonNullJSON returns raw unless it is empty or the JSON literal null.
+func nonNullJSON(raw json.RawMessage) json.RawMessage {
+	t := strings.TrimSpace(string(raw))
+	if t == "" || t == "null" {
+		return nil
+	}
+	return raw
 }

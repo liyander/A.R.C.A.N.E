@@ -4,10 +4,10 @@ import (
 	"log"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/llmpool"
-	"github.com/Autumn-27/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/llmpool"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
 )
 
 // Server-side wiring for LLM round-robin (failover). Design in the LLM round-robin design doc:

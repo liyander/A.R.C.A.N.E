@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 	"gopkg.in/yaml.v3"
 )
 

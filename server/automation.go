@@ -11,11 +11,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/intercept"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Background agents: a second-opinion verifier for findings, and a curator
@@ -119,6 +120,9 @@ func (s *Server) automationTools() []actool.CoreTool {
 	tools = append(tools, s.toolREFrida(), s.toolRECrypto())
 	tools = append(tools, s.toolRetestOpenFindings(), s.toolCreateTicket(), s.toolSyncTickets())
 	tools = append(tools, s.toolListAudit(), s.toolBuildEvidenceBundle())
+	tools = append(tools, s.pocTools()...)
+	tools = append(tools, s.pocAgentTools()...)
+	tools = append(tools, s.browserTools()...)
 	return tools
 }
 
@@ -145,6 +149,8 @@ func (s *Server) seedAutomation() {
 		[]string{"remember_target", "recall_target", "find_playbooks"}); err != nil {
 		log.Printf("[automation] seed curator: %v", err)
 	}
+	s.seedPoCAgent()
+	s.seedPilotAgent()
 }
 
 // seedJobAgent inserts an editable agent with its prompt once per database and
@@ -215,6 +221,14 @@ func (s *Server) jobOpening(kind string, subject int64) (string, string, *httpEr
 		}
 		return "Playbook from #" + strconv.FormatInt(f.ID, 10) + " " + title,
 			fmt.Sprintf("Write a reusable playbook draft from confirmed finding #%d (%s). Call get_job_context first, then save_playbook_draft once.", f.ID, title), nil
+	case "poc":
+		f, err := pg.GetFinding(subject)
+		if err != nil || f == nil {
+			return "", "", &httpErr{404, "finding not found"}
+		}
+		title := nz(f.Name, f.VulnClass)
+		return "PoC for #" + strconv.FormatInt(f.ID, 10) + " " + title,
+			fmt.Sprintf("Write the script that reproduces finding #%d (%s, %s). Call get_job_context first, then save_poc, run_poc and fix it until it reproduces, then call record_poc_result once.", f.ID, f.Severity, title), nil
 	case "lessons":
 		t, err := pg.GetTask(subject)
 		if err != nil || t == nil {
@@ -277,9 +291,33 @@ func (s *Server) startAgentJob(kind string, subject int64, by string) (*db.Agent
 	go func() {
 		s.runConversationSync(conv, msg, busyKey)
 		// No-op when the agent recorded a result.
-		pg.FinishAgentJob(job.ID, "failed", "the agent finished without recording a result")
+		pg.FinishAgentJob(job.ID, "failed", s.jobFailureReason(conv.ID))
+		if kind == "poc" {
+			s.pocJobFallback(subject)
+		}
 	}()
 	return job, nil
+}
+
+// jobFailureReason says why a job ended without a result: the run's last
+// error (a model that timed out or ran out of quota) when there was one, so
+// the operator sees what to fix instead of a generic line.
+func (s *Server) jobFailureReason(convID int64) string {
+	const generic = "the agent finished without recording a result"
+	items, _, err := s.m.pg.ConvActivityPage(convID, 0, 30)
+	if err != nil {
+		return generic
+	}
+	reason := ""
+	for _, it := range items {
+		if it.IsError && it.Summary != "" && !strings.HasPrefix(it.Summary, "(No text summary") {
+			reason = it.Summary
+		}
+	}
+	if reason == "" {
+		return generic
+	}
+	return generic + ": " + clip(reason, 400)
 }
 
 // jobForCtx returns the running job of the calling conversation.
@@ -289,7 +327,7 @@ func (s *Server) jobForCtx(ctx context.Context) (*db.AgentJob, error) {
 		return nil, err
 	}
 	if j == nil {
-		return nil, errors.New("this conversation is not an agent job; start one with verify_finding, distill_lessons or draft_playbook")
+		return nil, errors.New("this conversation is not an agent job; start one with verify_finding, distill_lessons, draft_playbook or write_poc")
 	}
 	return j, nil
 }
@@ -326,6 +364,9 @@ func (s *Server) toolGetJobContext() actool.CoreTool {
 				}
 				if f.TrafficCount > 0 {
 					out["traffic_hint"] = "Call get_finding_traffic with this finding id to read the recorded requests."
+				}
+				if j.Kind == "poc" {
+					s.pocJobContext(ctx, f.ID, out)
 				}
 				if j.Kind == "verify" && f.TaskID != nil {
 					if task, ok := s.m.Task(strconv.FormatInt(*f.TaskID, 10)); ok {
@@ -441,9 +482,36 @@ func (s *Server) toolSavePlaybookDraft() actool.CoreTool {
 			if err := s.m.pg.SavePlaybookDraft(d); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
+			if why := s.findingProven(fid); why != "" && s.m.pg.GetBool(settingPlaybookAutoApprove, true) {
+				// Proven work teaches the next run straight away.
+				if p, herr := s.approveDraft(ctx, d.ID, "", "", "auto ("+why+")"); herr == nil {
+					_ = s.m.pg.RecordAgentJobResult(j.ID, "playbook #"+strconv.FormatInt(p.ID, 10), p.Title, "")
+					return jsonResult(map[string]any{"playbook_id": p.ID, "approved": "automatically: " + why})
+				}
+			}
 			_ = s.m.pg.RecordAgentJobResult(j.ID, "draft #"+strconv.FormatInt(d.ID, 10), d.Title, "")
 			return jsonResult(map[string]any{"draft_id": d.ID})
 		})
+}
+
+// settingPlaybookAutoApprove publishes playbooks from proven findings without
+// waiting for an operator. Drafts from unproven findings always wait.
+const settingPlaybookAutoApprove = "playbook_auto_approve"
+
+// findingProven names the proof a finding has, or "" when it has none: a PoC
+// script that reproduced it, or a browser proof screenshot from its task.
+func (s *Server) findingProven(findingID int64) string {
+	if pocs, err := s.m.pg.ListPoCs(0, findingID, 20); err == nil {
+		for _, p := range pocs {
+			if p.Status == "reproduced" {
+				return "PoC #" + strconv.FormatInt(p.ID, 10) + " reproduced it"
+			}
+		}
+	}
+	if f, _ := s.m.pg.GetFinding(findingID); f != nil && f.TaskID != nil && len(browserProofs(*f.TaskID, 1)) > 0 {
+		return "browser proof screenshot"
+	}
+	return ""
 }
 
 // ── main-agent tools ─────────────────────────────────────────────────────────
@@ -625,8 +693,12 @@ var severityAtLeast = map[string][]string{
 	"low":      {"critical", "high", "medium", "low"},
 }
 
+// automationRR rotates which job kind automationTick serves first.
+var automationRR atomic.Uint32
+
 func (s *Server) automationTick() {
 	pg := s.m.pg
+	s.reviveLLMChains()
 	cfg := harnessConfig(pg)
 	free := cfg.MaxBackgroundJobs - pg.RunningJobCount("")
 	type want struct {
@@ -634,18 +706,25 @@ func (s *Server) automationTick() {
 		ids  func(time.Time, int) ([]int64, error)
 		on   bool
 	}
-	for _, w := range []want{
+	kinds := []want{
 		{"verify", func(t time.Time, n int) ([]int64, error) {
 			return pg.FindingsNeedingVerification(severityAtLeast[cfg.VerifySeverity], t, n)
 		}, cfg.AutoVerify},
 		{"lessons", pg.TasksNeedingLessons, cfg.AutoLessons},
 		{"playbook", pg.FindingsNeedingPlaybook, cfg.AutoPlaybooks},
-	} {
+		{"poc", s.findingsNeedingPoCJob, true}, // every finding gets an AI-written reproduction script
+	}
+	// Take turns: each tick starts at the next kind and starts at most one job
+	// per kind. Otherwise a steady stream of findings to verify holds every slot
+	// and lessons/playbooks never run.
+	start := int(automationRR.Add(1)) % len(kinds)
+	for k := range kinds {
+		w := kinds[(start+k)%len(kinds)]
 		since, on := s.automationSince(w.kind, w.on)
 		if !on || free <= 0 {
 			continue
 		}
-		ids, err := w.ids(since, free)
+		ids, err := w.ids(since, 1)
 		if err != nil {
 			log.Printf("[automation] %s: %v", w.kind, err)
 			continue

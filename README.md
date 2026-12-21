@@ -52,7 +52,11 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 - **Operator control**: hints to running tasks, per-task token budgets, a stop-all switch, a repeater with response diff, and playbooks of techniques that proved real bugs.
 - **Submission-ready reports**: HackerOne / Bugcrowd layouts with a CVSS 3.1 calculator, program scope import, and a client report (printable page or Markdown) with an executive summary.
 - **CI hook**: launch a campaign from a pipeline and fail the build on new findings, or retest every open finding after a deploy. Findings can be sent to GitHub Issues or Jira, and a closed ticket triggers a retest. Recorded traffic can also be scanned for leaked keys and tokens.
-- **Operations**: per-model token accounting, multiple LLM providers with failover, MCP servers, skills, notifications, one-click updates.
+- **AI browser**: your own signed-in browser inside the console, with an AI copilot in a sidebar that drives the page you are looking at. It has a second account for access testing, DevTools with a repeater, an element picker, recorded login flows and a history of copilot runs.
+- **Proof that holds up**: an AI PoC writer turns each finding into a script it runs against the target, browser exploits leave a screenshot and a short GIF clip, and submission exports list them as attachments.
+- **Exploit server and CVE lookup**: agents host CSRF, clickjacking and postMessage pages (or use a lab's own exploit server), and check every product version they identify against NVD, known-exploited CVEs first.
+- **Remote access**: an optional Cloudflare quick tunnel to reach the console, callbacks and the exploit server from outside.
+- **Operations**: per-model token accounting, multiple LLM providers with automatic failover (on by default, including on a used-up daily quota), MCP servers, skills, notifications, one-click updates.
 
 > Use it only against systems you are authorised to test. See [License and disclaimer](#license-and-disclaimer).
 
@@ -60,7 +64,10 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 
 ## What's new
 
-- **New name and identity.** The project is now **A.R.C.A.N.E.**, with a new logo and favicon.
+- **New name and identity.** The project is now **A.R.C.A.N.E.**, with a new logo and favicon. The repository is [liyander/A.R.C.A.N.E.](https://github.com/liyander/A.R.C.A.N.E.) and the Go module is `github.com/liyander/A.R.C.A.N.E`.
+- **AI browser.** A persistent browser in the console with an AI copilot, a second account, DevTools, an element picker, recorded flows and run history. See [Browser, exploits and CVEs](docs/browser-and-exploits.md).
+- **Exploit server, proof clips, CVE lookup and remote access.** Agents host attacker pages, record a GIF of each browser exploit, check identified versions for CVEs, and the console can be reached through a Cloudflare tunnel. See [Browser, exploits and CVEs](docs/browser-and-exploits.md).
+- **AI PoC writer.** Each finding gets a script that is run against the target and marked reproduced or not. See [PoC scripts](docs/automation.md#poc-scripts).
 - **Redesigned console.** A two-row top navigation replaces the sidebar, with multiple themes, a choice of typeface and text size, a stop-all switch and a status bar. See [Operator console](docs/operator-console.md).
 - **Stronger agents.** Test accounts, two-account access testing, token budgets and playbooks. See [Agent toolkit](docs/agent-toolkit.md).
 - **Hunting tools.** Out-of-band callbacks, JavaScript analysis, surface watch, a repeater, hints to running tasks, program scope import, submission export with CVSS, and Discord / Slack alerts. See [Hunting tools](docs/hunting-tools.md).
@@ -73,7 +80,7 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 - **One-file Windows launcher**: `run-arcane-windows.bat` builds, provisions PostgreSQL and starts everything.
 - **English throughout**: the interface, prompts, docs and comments are in English.
 
-**Compatibility:** environment variables (`ARTEX_*`), the `artex` binary, the Go module path, the Docker image and the sign-in username `ARTEX` keep their old names, so existing deployments, scripts and data keep working.
+**Compatibility:** environment variables (`ARTEX_*`), the `artex` binary, the Docker image and the sign-in username `ARTEX` keep their old names, so existing deployments, scripts and data keep working. The Go module path changed to `github.com/liyander/A.R.C.A.N.E`, and the built-in updater now fetches releases from this repository.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
@@ -422,7 +429,7 @@ In this version the history is viewed through the finding details and sessions; 
 
 ## System architecture
 
-A.R.C.A.N.E. is an **LLM multi-agent driven autonomous penetration system**: a Go monolithic backend (with the Next.js frontend embedded) + PostgreSQL, with agent capabilities provided by the [`norma`](https://github.com/Autumn-27/norma) SDK (`agentcore` / `tool` / `permission` / `harness` / `memory` / `transcript`). Its core is the **dual-graph architecture**, plus two autonomy mechanisms around it: **process-level information exchange between workers** and **a multi-round shared planner todolist that keeps the attack chain stable**.
+A.R.C.A.N.E. is an **LLM multi-agent driven autonomous penetration system**: a Go monolithic backend (with the Next.js frontend embedded) + PostgreSQL, with agent capabilities provided by the [`norma`](https://github.com/liyander/A.R.C.A.N.E./tree/main/norma) SDK (`agentcore` / `tool` / `permission` / `harness` / `memory` / `transcript`). Its core is the **dual-graph architecture**, plus two autonomy mechanisms around it: **process-level information exchange between workers** and **a multi-round shared planner todolist that keeps the attack chain stable**.
 
 ### Overall layering
 
@@ -600,7 +607,7 @@ So in an environment of "event-driven + stateless sessions", the attack chain st
 
 ## Credits
 
-A.R.C.A.N.E. is based on ARTEX by [Autumn-27](https://github.com/Autumn-27/ARTEX), later maintained by [@mhtsec](https://github.com/mhtsec/ARTEX), and is distributed under the same AGPL-3.0 license. Agent capabilities come from the [`norma`](https://github.com/Autumn-27/norma) SDK.
+A.R.C.A.N.E. is maintained by [@liyander](https://github.com/liyander/A.R.C.A.N.E.) and distributed under the AGPL-3.0 license. Agent capabilities come from the [`norma`](https://github.com/liyander/A.R.C.A.N.E./tree/main/norma) SDK.
 
 ## References
 

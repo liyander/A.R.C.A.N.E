@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // This file implements the custom tool executor (see the custom tool design doc). tools rows with system=false are dispatched by

@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Autumn-27/artex/reverse"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/reverse"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Frida script generator and crypto-misuse finder on top of the reverse

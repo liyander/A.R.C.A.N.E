@@ -7,13 +7,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/norma/agentcore"
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/norma/transcript"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/intercept"
+	"github.com/liyander/A.R.C.A.N.E/norma/agentcore"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/norma/transcript"
 )
 
 // Planner is the event-driven LLM planner (docs §4.3): each time the asset or
@@ -342,8 +342,18 @@ No duplicates, no forced filler; but when the goal isn't achieved and there are 
 
 func plannerSystem(goal, dataDir, workDir string) string {
 	body := renderSystem("planner", plannerDefaultTmpl, PlannerVars{Goal: goal, DataDir: dataDir, Now: nowStr()})
-	return body + artifactSpec(workDir)
+	return body + plannerPracticeBlock + artifactSpec(workDir)
 }
+
+// plannerPracticeBlock is code-owned guidance: intents for the tools workers
+// have, which plans tended to leave out.
+const plannerPracticeBlock = `
+
+[Planning practice]
+- When a product and version are known (from facts, headers or fingerprints), plan an intent to check its published CVEs with cve_lookup and test the reachable ones; a CVE in a known-exploited list comes first.
+- Attacks that need an attacker-hosted page (CSRF, clickjacking, postMessage, CORS with credentials, stealing data cross-site) are possible: workers host the page with exploit_server, or use the target's own exploit server when it has one. Plan them like any other intent.
+- Plan blind tests (SSRF, XXE, blind XSS, command injection) with out-of-band callbacks, and access-control tests across test accounts with compare_access, when the target has such features.
+- Check find_playbooks for the target's technologies: proven playbooks from earlier work are worth an intent.`
 
 // Plan runs one planning round. emit, if non-nil, receives the planner's execution
 // steps (so users can see how it reads the situation and judges goals — the

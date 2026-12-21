@@ -6,19 +6,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/norma/agentcore"
-	"github.com/Autumn-27/norma/harness"
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/norma/transcript"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/intercept"
+	"github.com/liyander/A.R.C.A.N.E/norma/agentcore"
+	"github.com/liyander/A.R.C.A.N.E/norma/harness"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/norma/transcript"
 )
 
 // Worker is an LLM work agent (docs §4.4): it claims ONE intent, completes it
@@ -223,9 +225,48 @@ func proxyEnv(proxyAddr, caCert string) []string {
 			"GIT_SSL_CAINFO="+caCert,
 			"NODE_EXTRA_CA_CERTS="+caCert,
 		)
+		if home := schannelCurlHome(caCert); home != "" {
+			env = append(env, "CURL_HOME="+home)
+		}
 	}
 	return env
 }
+
+// schannelCurlHome works around Windows curl. Every curl that ships with
+// Windows (System32 and Git's mingw64) is a Schannel build. Schannel ignores
+// CURL_CA_BUNDLE and SSL_CERT_FILE, and it checks revocation, which a private
+// MITM CA cannot answer. So a plain `curl https://…` through the recording
+// proxy fails with exit 60, and agents learned to add --noproxy and send
+// traffic around the recorder. A curlrc with cacert and ssl-no-revoke, found
+// through CURL_HOME, makes plain curl trust the proxy. Returns "" elsewhere or
+// when the file cannot be written.
+func schannelCurlHome(caCert string) string {
+	if runtime.GOOS != "windows" {
+		return ""
+	}
+	dir := filepath.Join(filepath.Dir(caCert), "curlhome")
+	body := fmt.Sprintf("# Written by ARTEX: trust the recording proxy's CA (Schannel curl ignores CURL_CA_BUNDLE).\ncacert = \"%s\"\nssl-no-revoke\n", filepath.ToSlash(caCert))
+	curlHomeOnce.Do(func() {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return
+		}
+		for _, name := range []string{".curlrc", "_curlrc"} { // curl looks for either name on Windows
+			if os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644) != nil {
+				return
+			}
+		}
+		curlHomeOK = true
+	})
+	if !curlHomeOK {
+		return ""
+	}
+	return dir
+}
+
+var (
+	curlHomeOnce sync.Once
+	curlHomeOK   bool
+)
 
 // workerDefaultTmpl is the built-in EDITABLE body (Section [A]) of the worker system
 // prompt, seeded into agent_prompts. The trafficTool block and the Intermediate Artifact Output Rules
@@ -294,8 +335,29 @@ func workerSystem(proxyAddr, caCert, dataDir, runDir string) string {
 	// caCert is present only when the recording MITM is on, which is exactly when
 	// the traffic_* tools are registered — so it gates the traffic-tool note.
 	// Optional finding guidance is added for every role after tool resolution.
-	return body + workerTrafficBlock(caCert != "") + workerArtifactSpec(runDir)
+	return body + workerTrafficBlock(caCert != "") + workerPracticeBlock + workerArtifactSpec(runDir)
 }
+
+// workerPracticeBlock is code-owned guidance learned from lab runs: workers
+// stopped at "the injection exists" when the intent asked for exploitation,
+// lost 5xx bodies to urllib, looped single requests at one-time actions, and
+// almost never recorded coverage, which left coverage_gaps empty for the planner,
+// and left nothing a reviewer could rerun to see a result for themselves.
+const workerPracticeBlock = `
+
+[Working practice]
+- Before you start, find_playbooks for the bug class or technique in your intent: a playbook from an earlier proven finding tells you what worked.
+- When you identify a product and its version (a Server, X-Powered-By or generator header, a CMS or framework banner, a JavaScript library's version string, an error or about page), call cve_lookup with the product and version. Test the matching CVEs whose vulnerable feature is reachable, worst and known-exploited first, by their behaviour, never by running downloaded exploit code. Report a confirmed one with report_finding, citing the CVE id, and record the product and version with record_fact either way.
+- Blind issues (SSRF, XXE, blind XSS, command injection, webhooks or URL fetchers) need proof the target called out: plant a URL from oob_new_url and check it with oob_check.
+- Access control: with two test accounts (list_test_accounts), replay one user's requests as the other with compare_access. If a session expired, run_login_macro gets a fresh one instead of logging in by hand.
+- Finish the intent. If it asks for an outcome (extract data, log in as a user, read a file, change another user's data), detection is not enough: carry the exploit through and check the outcome (the page, the response, the account) before you stop.
+- HTTP from the shell: use curl -s -i (prints status and body, including 500 pages). Leave the proxy settings alone: never add --noproxy or unset the proxy variables, since only recorded traffic counts as proof. If TLS through the proxy fails, add -k instead. Python urllib raises on 4xx/5xx; catch urllib.error.HTTPError and print e.code and e.read() or you lose the response.
+- After testing an endpoint for a bug class, call record_coverage once for that endpoint and class with the outcome (clean, vulnerable, blocked or tried). The planner uses coverage_gaps to decide what is left.
+- One-time actions (coupons, gift cards, transfers, votes, invites, rate or attempt limits): use race_request to send many copies at the same instant. A loop of single requests does not test a race.
+- When you report a finding, put the exact request that proves it (with the full URL) and the part of the response that shows the effect in the evidence.
+- Use the browser tool when curl can't show the result: pages built by JavaScript, DOM XSS (sources like location.search or location.hash reaching innerHTML, document.write or jQuery sinks), clickjacking and framing, multi-step logins. Open the page, snapshot it, act by [ref]. An alert() that fires appears as a dialog event: that is the XSS proof. Then, before anything else, call report_finding (a record_fact is not a finding) with the payload URL and the dialog text, take a screenshot, and save_poc. For clickjacking, open a data:text/html page that frames the target and check that the frame loads. Use curl for plain request and response checks; it is cheaper.
+- Attacks that need a page of your own (CSRF auto-submit forms, clickjacking frames, postMessage, hashchange or window.name exploits, a sink for stolen data) go through exploit_server. If the target links its own exploit server (a training lab's "Go to exploit server" button, an exploit-... host), use remote_store to put the exploit there, test it with the browser tool, then remote_deliver it to the victim: labs only count exploits delivered from their own server. Otherwise host it with exploit_server host and check visits with log.
+- When the intent's outcome is proven, call save_poc once with a self-contained script that reproduces it from scratch (python standard library, bash with curl, or PowerShell): every step it needs (log in, fetch tokens, send the exploit) and a check that prints what it found and exits 0 when the effect is there, 1 when not. Pass finding_id when there is one. A run replays it through the proxy, so use https URLs as-is; read proxy settings from the environment.`
 
 // renderIntentTask formats the claimed intent for the worker's launch USER message:
 // the intent is the worker's whole job. It used to live in the system prompt; it now
@@ -318,7 +380,7 @@ func intentAssetIDs(intent *db.Node) []int64 {
 }
 
 func renderIntentTask(intent *db.Node) string {
-	return fmt.Sprintf("\n\n[The intent you picked up (your sole task this run: do only this one, produce only facts, stop when done)]:\n%s\nintent id: %d (pass it when writing back with record_fact / report_finding)", string(intent.Payload), intent.ID)
+	return fmt.Sprintf("\n\n[The intent you picked up (your sole task this run: do only this one, write back facts, and report_finding for any vulnerability you triggered, then stop)]:\n%s\nintent id: %d (pass it when writing back with record_fact / report_finding)", string(intent.Payload), intent.ID)
 }
 
 // renderWorkerGraphOverview folds the global situational snapshot into the worker's

@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArchiveIcon, ArrowLeftIcon, BrainIcon, CheckIcon, CircleAlertIcon, PauseIcon, PlayIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { LiveBrowser } from "@/components/live-browser";
 import { StatusBadge } from "@/components/status-badge";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -44,23 +45,49 @@ import { RunTab } from "./_tabs/run-tab";
 import { SessionsTab } from "./_tabs/sessions-tab";
 
 function LoadingTab() {
-  return <div role="status" className="flex items-center justify-center gap-2 rounded-xl border bg-card p-8 text-sm text-muted-foreground"><Spinner aria-hidden="true" /> Loading tab…</div>;
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-center gap-2 rounded-xl border bg-card p-8 text-sm text-muted-foreground"
+    >
+      <Spinner aria-hidden="true" /> Loading tab…
+    </div>
+  );
 }
 
-const AssetsTab = dynamic(() => import("./_tabs/assets-tab").then((module) => module.AssetsTab), { loading: LoadingTab });
-const CouncilTab = dynamic(() => import("./_tabs/council-tab").then((module) => module.CouncilTab), { loading: LoadingTab });
-const BroadcastTab = dynamic(() => import("./_tabs/broadcast-tab").then((module) => module.BroadcastTab), { loading: LoadingTab });
-const CoverageGraphTab = dynamic(() => import("./_tabs/coverage-graph-tab").then((module) => module.CoverageGraphTab), { loading: LoadingTab });
-const FindingsTab = dynamic(() => import("./_tabs/findings-tab").then((module) => module.FindingsTab), { loading: LoadingTab });
+const AssetsTab = dynamic(() => import("./_tabs/assets-tab").then((module) => module.AssetsTab), {
+  loading: LoadingTab,
+});
+const CouncilTab = dynamic(() => import("./_tabs/council-tab").then((module) => module.CouncilTab), {
+  loading: LoadingTab,
+});
+const BroadcastTab = dynamic(() => import("./_tabs/broadcast-tab").then((module) => module.BroadcastTab), {
+  loading: LoadingTab,
+});
+const CoverageGraphTab = dynamic(() => import("./_tabs/coverage-graph-tab").then((module) => module.CoverageGraphTab), {
+  loading: LoadingTab,
+});
+const FindingsTab = dynamic(() => import("./_tabs/findings-tab").then((module) => module.FindingsTab), {
+  loading: LoadingTab,
+});
 const GraphTab = dynamic(() => import("./_tabs/graph-tab").then((module) => module.GraphTab), { loading: LoadingTab });
-const InterceptTab = dynamic(() => import("./_tabs/intercept-tab").then((module) => module.InterceptTab), { loading: LoadingTab });
-const OverviewTab = dynamic(() => import("./_tabs/overview-tab").then((module) => module.OverviewTab), { loading: LoadingTab });
-const ReportTab = dynamic(() => import("./_tabs/report-tab").then((module) => module.ReportTab), { loading: LoadingTab });
-const RetestsTab = dynamic(() => import("./_tabs/retests-tab").then((module) => module.RetestsTab), { loading: LoadingTab });
+const InterceptTab = dynamic(() => import("./_tabs/intercept-tab").then((module) => module.InterceptTab), {
+  loading: LoadingTab,
+});
+const OverviewTab = dynamic(() => import("./_tabs/overview-tab").then((module) => module.OverviewTab), {
+  loading: LoadingTab,
+});
+const ReportTab = dynamic(() => import("./_tabs/report-tab").then((module) => module.ReportTab), {
+  loading: LoadingTab,
+});
+const RetestsTab = dynamic(() => import("./_tabs/retests-tab").then((module) => module.RetestsTab), {
+  loading: LoadingTab,
+});
 
 const TABS = [
   { value: "run", label: "Run" },
   { value: "sessions", label: "Transcripts" },
+  { value: "browser", label: "Browser" },
   { value: "overview", label: "Overview" },
   { value: "graph", label: "Exploration graph" },
   { value: "broadcast", label: "Broadcast" },
@@ -183,7 +210,8 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
             <CircleAlertIcon />
             <AlertTitle>Profile chain quota exhausted</AlertTitle>
             <AlertDescription>
-              {task.llm_failover_reason ?? "All selected profiles were judged to be out of quota. Saving the profile chain resets the failure state."}
+              {task.llm_failover_reason ??
+                "All selected profiles were judged to be out of quota. Saving the profile chain resets the failure state."}
             </AlertDescription>
           </Alert>
         )}
@@ -314,7 +342,9 @@ function TaskDetailInner() {
   if (!task) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
-        <p className="text-muted-foreground">{loaded ? `Task ${id} was deleted, archived, or does not exist` : "Loading…"}</p>
+        <p className="text-muted-foreground">
+          {loaded ? `Task ${id} was deleted, archived, or does not exist` : "Loading…"}
+        </p>
         {loaded && (
           <Button asChild variant="outline">
             <Link href="/function/tasks" aria-label="Back to tasks">
@@ -382,8 +412,9 @@ function TaskDetailInner() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Archive task #{task.id}?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    The task graph, linked records, exclusive assets and traffic, working files, and LLM
-                    history will be compressed to cold storage. Once archived, it can be restored from the "Archived" tab of the task list.
+                    The task graph, linked records, exclusive assets and traffic, working files, and LLM history will be
+                    compressed to cold storage. Once archived, it can be restored from the "Archived" tab of the task
+                    list.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -430,6 +461,9 @@ function TaskDetailInner() {
         </TabsContent>
         <TabsContent value="sessions" className="mt-0">
           <SessionsTab taskId={id} />
+        </TabsContent>
+        <TabsContent value="browser" className="mt-0">
+          <LiveBrowser taskId={id} />
         </TabsContent>
         <TabsContent value="overview" className="mt-0">
           <OverviewTab taskId={id} />

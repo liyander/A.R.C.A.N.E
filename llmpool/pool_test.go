@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
 )
 
 // fakeProv is a scripted provider: script[i] is what the i-th call yields —
@@ -366,5 +366,21 @@ func TestExpiredWindowIsClosed(t *testing.T) {
 	reg.Restore(1, State{Trips: 1, OpenUntil: time.Now().Add(-time.Second)})
 	if reg.IsOpen(1) {
 		t.Fatal("expired window should read as closed")
+	}
+}
+
+// A 429 for a used-up daily allowance is as final as a 402; a plain rate
+// limit is still transient.
+func TestDailyQuotaIsHard(t *testing.T) {
+	for _, msg := range []string{
+		`openai: status 429: Quota exceeded for metric: generate_content_free_tier_requests, limit: 250, model: gemini (GenerateRequestsPerDayPerProjectPerModel-FreeTier)`,
+		`openai: status 429: you have used up your daily free allocation of 10,000 neurons`,
+	} {
+		if !isHardFailure(fmt.Errorf("%s", msg)) {
+			t.Errorf("not hard: %s", msg)
+		}
+	}
+	if isHardFailure(fmt.Errorf("openai: status 429: rate limit, retry in 2s")) {
+		t.Error("a plain rate limit should stay transient")
 	}
 }

@@ -559,15 +559,64 @@ func tailFile(path string, maxBytes int) (string, error) {
 }
 
 // shellCmd returns the platform shell and the argument flags that precede the
-// command string. On Windows it uses PowerShell with -NoProfile -NonInteractive
-// (the command is passed to -Command) so a user profile can't inject banners or
-// prompts and an interactive prompt can't hang an unattended run. Elsewhere it
-// uses `bash -c`.
+// command string. Elsewhere it is `bash -c`. On Windows the tool is still called
+// Bash and models write bash (curl -s, pipes into head, $VARS), so Git for
+// Windows' bash is used when it is installed. Without it, PowerShell runs with
+// -NoProfile -NonInteractive (a profile can't inject banners, a prompt can't hang
+// an unattended run) and with the curl/wget aliases removed: in Windows
+// PowerShell they point at Invoke-WebRequest, which rejects curl's flags, so
+// every `curl -s ...` failed. NORMA_SHELL=powershell keeps PowerShell even when
+// Git bash exists.
 func shellCmd() (string, []string) {
 	if runtime.GOOS == "windows" {
-		return "powershell", []string{"-NoProfile", "-NonInteractive", "-Command"}
+		if b := windowsBash(); b != "" {
+			return b, []string{"-c"}
+		}
+		// Arguments after -Command are joined with spaces, so this prelude runs first.
+		return "powershell", []string{"-NoProfile", "-NonInteractive", "-Command",
+			"Remove-Item Alias:curl,Alias:wget -Force -ErrorAction SilentlyContinue;"}
 	}
 	return "bash", []string{"-c"}
+}
+
+var (
+	winBashOnce sync.Once
+	winBashPath string
+)
+
+// windowsBash finds Git for Windows' bash.exe, or "" when there is none. The
+// System32 bash.exe is the WSL launcher (a different filesystem and toolset),
+// so it is never used.
+func windowsBash() string {
+	winBashOnce.Do(func() {
+		if strings.EqualFold(strings.TrimSpace(os.Getenv("NORMA_SHELL")), "powershell") {
+			return
+		}
+		var cands []string
+		if git, err := exec.LookPath("git"); err == nil {
+			// <Git>\cmd\git.exe or <Git>\bin\git.exe or <Git>\mingw64\bin\git.exe
+			dir := filepath.Dir(git)
+			for i := 0; i < 3; i++ {
+				cands = append(cands, filepath.Join(dir, "bin", "bash.exe"))
+				dir = filepath.Dir(dir)
+			}
+		}
+		for _, env := range []string{"ProgramFiles", "ProgramW6432", "LOCALAPPDATA"} {
+			if base := os.Getenv(env); base != "" {
+				cands = append(cands, filepath.Join(base, "Git", "bin", "bash.exe"), filepath.Join(base, "Programs", "Git", "bin", "bash.exe"))
+			}
+		}
+		for _, c := range cands {
+			if strings.Contains(strings.ToLower(c), `\system32\`) {
+				continue
+			}
+			if st, err := os.Stat(c); err == nil && !st.IsDir() {
+				winBashPath = c
+				return
+			}
+		}
+	})
+	return winBashPath
 }
 
 // short trims a command to a compact single-line label for summaries.

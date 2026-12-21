@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/llmrec"
-	"github.com/Autumn-27/norma/harness"
-	"github.com/Autumn-27/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/llmrec"
+	"github.com/liyander/A.R.C.A.N.E/norma/harness"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
 )
 
 // Agent harness: operator hook rules, loop and stuck guards, a stop gate that
@@ -140,25 +140,84 @@ type escalatingProvider struct {
 	taskID string
 }
 
-func (p escalatingProvider) pick(ctx context.Context) (llm.Provider, context.Context) {
+// escalationDown remembers escalation profiles that answered with a quota
+// error. The profile is usually outside the task's model chain, so the chain's
+// exhaustion tracking never sees it; without this every escalated call would
+// fail and end the run.
+var escalationDown = struct {
+	sync.Mutex
+	until map[int64]time.Time
+}{until: map[int64]time.Time{}}
+
+func escalationUsable(id int64) bool {
+	escalationDown.Lock()
+	defer escalationDown.Unlock()
+	return time.Now().After(escalationDown.until[id])
+}
+
+func markEscalationDown(id int64, err error) {
+	wait := 5 * time.Minute
+	if dailyLimitRe.MatchString(err.Error()) {
+		wait = time.Hour
+	}
+	escalationDown.Lock()
+	escalationDown.until[id] = time.Now().Add(wait)
+	escalationDown.Unlock()
+	log.Printf("[harness] escalation profile %d is out of quota; using the task's own model for %s: %v", id, wait, oneLine(err.Error(), 200))
+}
+
+var dailyLimitRe = regexp.MustCompile(`(?i)daily|per[_ -]?day`)
+
+func isEscalationQuotaError(err error) bool {
+	return err != nil && (isQuotaExhaustedError(err) || isAmbiguousQuotaError(err))
+}
+
+// pick returns the provider for this call, and the escalation profile id when
+// it is the escalation one (0 otherwise).
+func (p escalatingProvider) pick(ctx context.Context) (llm.Provider, context.Context, int64) {
 	if agent.EscalationFrom(ctx).Active() {
-		if id := harnessConfig(p.s.m.pg).EscalateProfile; id > 0 {
+		if id := harnessConfig(p.s.m.pg).EscalateProfile; id > 0 && escalationUsable(id) {
 			if sp, _, ok := p.s.providerForProfile(id); ok {
-				return sp, llmrec.WithTaskID(ctx, p.taskID)
+				return sp, llmrec.WithTaskID(ctx, p.taskID), id
 			}
 		}
 	}
-	return p.base, ctx
+	return p.base, ctx, 0
 }
 
 func (p escalatingProvider) Stream(ctx context.Context, req llm.CompletionRequest) iter.Seq2[llm.StreamEvent, error] {
-	prov, ctx := p.pick(ctx)
-	return prov.Stream(ctx, req)
+	prov, ectx, id := p.pick(ctx)
+	if id == 0 {
+		return prov.Stream(ectx, req)
+	}
+	return func(yield func(llm.StreamEvent, error) bool) {
+		started := false
+		for ev, err := range prov.Stream(ectx, req) {
+			if !started && isEscalationQuotaError(err) {
+				markEscalationDown(id, err)
+				for ev2, err2 := range p.base.Stream(ctx, req) {
+					if !yield(ev2, err2) {
+						return
+					}
+				}
+				return
+			}
+			started = true
+			if !yield(ev, err) {
+				return
+			}
+		}
+	}
 }
 
 func (p escalatingProvider) Complete(ctx context.Context, req llm.CompletionRequest) (llm.Message, string, llm.Usage, error) {
-	prov, ctx := p.pick(ctx)
-	return prov.Complete(ctx, req)
+	prov, ectx, id := p.pick(ctx)
+	msg, stop, usage, err := prov.Complete(ectx, req)
+	if id != 0 && isEscalationQuotaError(err) {
+		markEscalationDown(id, err)
+		return p.base.Complete(ctx, req)
+	}
+	return msg, stop, usage, err
 }
 
 // ── the hook layer ───────────────────────────────────────────────────────────
@@ -168,6 +227,27 @@ func (p escalatingProvider) Complete(ctx context.Context, req llm.CompletionRequ
 var loopExempt = map[string]bool{
 	"TodoWrite": true, "Sleep": true, "oob_check": true, "BashOutput": true, "TaskOutput": true,
 	"graph_overview": true, "list_findings": true, "list_test_accounts": true,
+}
+
+// loopExemptCall also lets through the browser's observing actions: the page
+// changes between calls, so the same input does not mean the same result.
+// Repeating open on one URL still counts as a loop.
+func loopExemptCall(name string, input []byte) bool {
+	if loopExempt[name] || name == "delegate" {
+		return true
+	}
+	if name == "browser" {
+		var a struct {
+			Action string `json:"action"`
+		}
+		if json.Unmarshal(input, &a) == nil {
+			switch strings.ToLower(strings.TrimSpace(a.Action)) {
+			case "snapshot", "events", "wait", "screenshot":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // harnessGuard wraps a worker's hooks with operator rules, the loop and stuck
@@ -211,6 +291,7 @@ func (g *harnessGuard) event(kind, tool, detail string) {
 			"rule_warned":    "Operator rule matched a call",
 			"escalated":      "Switched to the escalation model",
 			"helper_started": "Helper agent started",
+			"recall":         "Recall: earlier work added to the prompt",
 		}[kind]
 		if summary == "" {
 			summary = kind
@@ -261,7 +342,7 @@ func (g *harnessGuard) PreToolUse(ctx context.Context, name string, input []byte
 		return true, msg, nil
 	}
 	cfg := harnessConfig(g.pg)
-	if cfg.LoopGuard && !loopExempt[name] && name != "delegate" {
+	if cfg.LoopGuard && !loopExemptCall(name, input) {
 		sig := callSignature(name, input)
 		g.mu.Lock()
 		if g.halted {
@@ -338,7 +419,13 @@ func (g *harnessGuard) PostToolUse(ctx context.Context, name string, input, resu
 // Claims of a confirmed vulnerability in a worker's final text, and phrases
 // that mean the opposite.
 var (
-	confirmedClaim = regexp.MustCompile(`(?i)\b(is vulnerable|are vulnerable|vulnerability (is )?(confirmed|exists|found)|confirmed (an? |the )?([a-z\-/ ]{0,30})(vulnerab|injection|xss|sqli|ssrf|idor|rce|bypass|takeover|disclosure|traversal)|successfully exploited|exploited successfully|exploitation (succeeded|successful|confirmed)|proof of concept (works|worked|succeeded)|achieved (rce|remote code execution|account takeover))`)
+	confirmedClaim = regexp.MustCompile(`(?i)\b(is vulnerable|are vulnerable|vulnerability (is )?(confirmed|exists|found)|confirmed (an? |the )?([a-z\-/ ]{0,30})(vulnerab|injection|xss|sqli|ssrf|idor|rce|bypass|takeover|disclosure|traversal)|successfully exploited|exploited successfully|exploitation (succeeded|successful|confirmed)|proof of concept (works|worked|succeeded)|achieved (rce|remote code execution|account takeover)|`+
+		// How workers actually phrase a success (seen in lab runs): "the payload was
+		// effective", "the attack worked", "successfully retrieved the version",
+		// "the lab is now solved".
+		`(payload|attack|exploit|injection|bypass|poc)s?\b[^\n]{0,160}?\b(was|were|is|are) (effective|successful|working)|(payload|attack|exploit|injection|bypass|poc)s?\b[^\n]{0,160}?\b(worked|succeeded)|`+
+		`successfully (retrieved|extracted|dumped|bypassed|injected|executed|exfiltrated|logged in as|accessed|deleted|escalated|read|obtained|hijacked|forged)|`+
+		`lab (status )?(is|was|has been) (now )?(marked )?(as )?solved|(status|banner) (is now|changed to|now shows|shows) .{0,3}solved)`)
 	negatedClaim   = regexp.MustCompile(`(?i)\b(not vulnerable|no vulnerabilit|could not (be )?(confirm|exploit|reproduce)|couldn't (confirm|exploit|reproduce)|unable to (confirm|exploit|reproduce)|not exploitable|not confirmed|unconfirmed|false positive|already (recorded|reported))`)
 )
 

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -139,7 +140,9 @@ func (d *DB) CreateAgentJob(kind string, subjectID int64, agentKey, title, messa
 		return nil, nil, err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended('agent_job:' || $1 || ':' || $2::text, 0))`, kind, subjectID); err != nil {
+	// The key is built here: a $n::text parameter makes pgx encode an int64 as
+	// text, which it refuses ("cannot find encode plan").
+	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprintf("agent_job:%s:%d", kind, subjectID)); err != nil {
 		return nil, nil, err
 	}
 	var running int
@@ -309,7 +312,8 @@ ORDER BY t.id LIMIT $2`, since, limit)
 func (d *DB) FindingsNeedingPlaybook(since time.Time, limit int) ([]int64, error) {
 	rows, err := d.Query(`SELECT f.id FROM findings f
 WHERE f.created_at >= $1
-  AND (f.status = 'confirmed' OR EXISTS (SELECT 1 FROM agent_jobs v WHERE v.kind='verify' AND v.subject_id=f.id AND v.verdict='confirmed'))
+  AND (f.status = 'confirmed' OR EXISTS (SELECT 1 FROM agent_jobs v WHERE v.kind='verify' AND v.subject_id=f.id AND v.verdict='confirmed')
+       OR EXISTS (SELECT 1 FROM poc_scripts s WHERE s.finding_id=f.id AND s.status='reproduced'))
   AND NOT EXISTS (SELECT 1 FROM playbooks p WHERE p.source_finding_id=f.id)
   AND NOT EXISTS (SELECT 1 FROM playbook_drafts p WHERE p.finding_id=f.id)
   AND NOT EXISTS (SELECT 1 FROM agent_jobs j WHERE j.kind='playbook' AND j.subject_id=f.id)

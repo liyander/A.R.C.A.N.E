@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/sast"
+	"github.com/liyander/A.R.C.A.N.E/sast"
 )
 
 func TestSASTImportAndCorrelation(t *testing.T) {

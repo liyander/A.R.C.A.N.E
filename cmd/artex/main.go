@@ -16,10 +16,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/config"
-	"github.com/Autumn-27/artex/selfupdate"
-	"github.com/Autumn-27/artex/server"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/config"
+	"github.com/liyander/A.R.C.A.N.E/selfupdate"
+	"github.com/liyander/A.R.C.A.N.E/server"
 )
 
 // version is the build version, injected at release time via
@@ -113,6 +113,7 @@ func run() int {
 	}
 	log.Printf("[config] skill directory: %s", skillDir)
 	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
+	server.SetConsoleAddr(*addr)
 	httpSrv := &http.Server{
 		Addr:              *addr,
 		Handler:           srv.Handler(),
@@ -141,6 +142,8 @@ func run() int {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(shutdownCtx)
+	srv.CloseBrowsers()
+	server.StopRemoteAccess()
 	return code
 }
 

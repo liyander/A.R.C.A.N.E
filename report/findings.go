@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/liyander/A.R.C.A.N.E/db"
 )
 
 // Rendering for the Findings page "Export": renders a batch of findings rows as a summary Markdown, a single-finding Markdown,

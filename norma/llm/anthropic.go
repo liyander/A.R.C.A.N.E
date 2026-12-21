@@ -341,6 +341,19 @@ func filterThinkingBlocks(msgs []Message, thinkingEnabled bool) []Message {
 	out := make([]Message, 0, len(msgs))
 	for _, m := range msgs {
 		content := m.Content
+		// Extra is Chat Completions provider data; Anthropic rejects unknown fields.
+		for i, b := range content {
+			if len(b.Extra) > 0 {
+				stripped := make([]ContentBlock, len(content))
+				copy(stripped, content)
+				for j := i; j < len(stripped); j++ {
+					stripped[j].Extra = nil
+				}
+				content = stripped
+				m = Message{Role: m.Role, Content: content}
+				break
+			}
+		}
 		if !thinkingEnabled {
 			filtered := make([]ContentBlock, 0, len(content))
 			for _, b := range content {

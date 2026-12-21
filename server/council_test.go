@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/liyander/A.R.C.A.N.E/db"
 )
 
 func TestParseVerdict(t *testing.T) {

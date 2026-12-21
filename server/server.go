@@ -19,16 +19,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/llmpool"
-	"github.com/Autumn-27/artex/llmrec"
-	"github.com/Autumn-27/artex/report"
-	"github.com/Autumn-27/artex/traffic"
-	"github.com/Autumn-27/norma/llm"
-	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/norma/transcript"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/intercept"
+	"github.com/liyander/A.R.C.A.N.E/llmpool"
+	"github.com/liyander/A.R.C.A.N.E/llmrec"
+	"github.com/liyander/A.R.C.A.N.E/report"
+	"github.com/liyander/A.R.C.A.N.E/traffic"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/norma/transcript"
 )
 
 // BuildVersion is the backend application version, injected from cmd/artex at
@@ -780,6 +780,38 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/exploration/findings/{id}/cvss", s.findingCVSSAPI)
 	mux.HandleFunc("GET /api/exploration/findings/{id}/submission", s.findingSubmissionAPI)
 	mux.HandleFunc("GET /api/reverse/files", s.reverseFilesAPI)
+	mux.HandleFunc("GET /api/evidence/screens/{name}", s.evidenceScreenshotAPI)
+	mux.HandleFunc("GET /api/evidence/clips/{name}", s.evidenceClipAPI)
+	mux.HandleFunc("GET /api/exploits", s.exploitsAPI)
+	mux.HandleFunc("GET /api/cve", s.cveAPI)
+	mux.HandleFunc("GET /api/remote-access", s.remoteAccessAPI)
+	mux.HandleFunc("POST /api/remote-access/start", s.remoteAccessStartAPI)
+	mux.HandleFunc("POST /api/remote-access/stop", s.remoteAccessStopAPI)
+	mux.HandleFunc("GET /api/cve/{id}/exploits", s.cveExploitsAPI)
+	mux.HandleFunc("DELETE /api/exploits/{id}", s.exploitDeleteAPI)
+	mux.HandleFunc("GET /api/browser/tabs", s.browserTabsAPI)
+	mux.HandleFunc("GET /api/browser/proofs", s.browserProofsAPI)
+	mux.HandleFunc("GET /api/browser/operator", s.operatorBrowserAPI)
+	mux.HandleFunc("POST /api/browser/operator/start", s.operatorStartAPI)
+	mux.HandleFunc("POST /api/browser/operator/stop", s.operatorStopAPI)
+	mux.HandleFunc("POST /api/browser/operator/tabs", s.operatorNewTabAPI)
+	mux.HandleFunc("POST /api/browser/operator/active", s.operatorActiveAPI)
+	mux.HandleFunc("GET /api/browser/tabs/{id}/frame", s.browserFrameAPI)
+	mux.HandleFunc("GET /api/browser/tabs/{id}/stream", s.browserStreamAPI)
+	mux.HandleFunc("GET /api/browser/tabs/{id}/ws", s.browserWSAPI) // AI browser: frames down, input up
+	mux.HandleFunc("GET /api/browser/tabs/{id}/devtools", s.browserDevtoolsAPI)
+	mux.HandleFunc("GET /api/browser/tabs/{id}/requests/{rid}", s.browserRequestAPI)
+	mux.HandleFunc("POST /api/browser/tabs/{id}/replay", s.browserReplayAPI)
+	mux.HandleFunc("POST /api/browser/tabs/{id}/inspect", s.browserInspectAPI)
+	mux.HandleFunc("POST /api/browser/tabs/{id}/flow", s.browserFlowAPI)
+	mux.HandleFunc("POST /api/browser/tabs/{id}/input", s.browserInputAPI)
+	mux.HandleFunc("DELETE /api/browser/tabs/{id}", s.browserCloseAPI)
+	mux.HandleFunc("GET /api/pocs", s.pocsAPI)
+	mux.HandleFunc("POST /api/pocs", s.pocsAPI)
+	mux.HandleFunc("POST /api/pocs/generate", s.pocGenerateAPI)
+	mux.HandleFunc("GET /api/pocs/{id}", s.pocAPI)
+	mux.HandleFunc("DELETE /api/pocs/{id}", s.pocAPI)
+	mux.HandleFunc("POST /api/pocs/{id}/run", s.pocRunAPI)
 	mux.HandleFunc("POST /api/reverse/upload", s.reverseUploadAPI)
 	mux.HandleFunc("DELETE /api/reverse/file", s.reverseDeleteAPI)
 	mux.HandleFunc("GET /api/reverse/analyze", s.reverseAnalyzeAPI)
@@ -1198,26 +1230,32 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 	for _, t := range list {
 		dto := taskDTO(t, s.resolvedTaskStatus(t))
 		applyTaskArchiveBlocker(&dto, archiveBlockers)
-		metric := metrics[t.ExpID]
-		dto.Tokens = tokenTotalDTO(metric.Tokens)
-		// prefer the live in-memory heartbeat (fresher) and fall back to the
-		// persisted max activity time (survives restarts) for run-duration display.
-		dto.LastActivity = metric.LastActivity
-		if live := s.engine.LastActivity(t.ID); live > dto.LastActivity {
-			dto.LastActivity = live
-		}
-		dto.GoalsTotal = metric.Goals.Total
-		dto.GoalsMet = metric.Goals.Met
-		dto.InFlight = metric.RunningIntents
-		dto.Findings = FindingSeverityDTO{
-			Critical: metric.Findings.Critical,
-			High:     metric.Findings.High,
-			Medium:   metric.Findings.Medium,
-			Low:      metric.Findings.Low,
-		}
+		s.applyTaskMetric(&dto, t, metrics[t.ExpID])
 		dtos = append(dtos, dto)
 	}
 	writeJSON(w, 200, map[string]any{"tasks": dtos, "active": active})
+}
+
+// applyTaskMetric fills the persisted per-task counters (tokens, findings,
+// goals, running intents, last activity). Shared by the list and the single-task
+// endpoint, which used to return zeros for all of them.
+func (s *Server) applyTaskMetric(dto *TaskDTO, t *Task, metric db.TaskListMetrics) {
+	dto.Tokens = tokenTotalDTO(metric.Tokens)
+	// prefer the live in-memory heartbeat (fresher) and fall back to the
+	// persisted max activity time (survives restarts) for run-duration display.
+	dto.LastActivity = metric.LastActivity
+	if live := s.engine.LastActivity(t.ID); live > dto.LastActivity {
+		dto.LastActivity = live
+	}
+	dto.GoalsTotal = metric.Goals.Total
+	dto.GoalsMet = metric.Goals.Met
+	dto.InFlight = metric.RunningIntents
+	dto.Findings = FindingSeverityDTO{
+		Critical: metric.Findings.Critical,
+		High:     metric.Findings.High,
+		Medium:   metric.Findings.Medium,
+		Low:      metric.Findings.Low,
+	}
 }
 
 func (s *Server) resolvedTaskStatus(t *Task) string {
@@ -1911,6 +1949,9 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	dto := taskDTO(t, s.resolvedTaskStatus(t))
 	archiveBlockers, _ := s.m.PG().TaskArchiveBlockers()
 	applyTaskArchiveBlocker(&dto, archiveBlockers)
+	if metrics, err := s.m.PG().TaskListMetricsAll(); err == nil {
+		s.applyTaskMetric(&dto, t, metrics[t.ExpID])
+	}
 	writeJSON(w, 200, dto)
 }
 
@@ -4042,9 +4083,11 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 			counts[ty] = len(ns)
 		}
 	}
+	proof, verified, pocs := s.reportEvidence(r.Context(), t, findings)
 	md := report.Markdown(report.Input{
 		Title: t.Description, Goal: t.Goal, GeneratedAt: time.Now(),
 		AssetCounts: counts, Findings: findings,
+		Evidence: proof, Verification: verified, PoCs: pocs,
 	})
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.WriteHeader(200)

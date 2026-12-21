@@ -16,9 +16,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/reverse"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/reverse"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Reverse engineering: static analysis of binaries, libraries and mobile apps

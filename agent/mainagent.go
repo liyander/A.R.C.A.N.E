@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/norma/agentcore"
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/norma/transcript"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/intercept"
+	"github.com/liyander/A.R.C.A.N.E/norma/agentcore"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/norma/transcript"
 )
 
 // MainAgent is the thin human-interface orchestrator (docs §4.2 / §7). The human

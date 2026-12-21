@@ -13,11 +13,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/traffic"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/traffic"
 )
 
 type Store struct {
@@ -107,12 +108,22 @@ func (s *Store) writeBody(r io.Reader, expectedLength int64, expectedHash string
 	if err = os.Rename(f.Name(), path); err != nil {
 		return "", err
 	}
-	d, err := os.Open(filepath.Dir(path))
+	return hash, syncDir(filepath.Dir(path))
+}
+
+// syncDir makes the rename durable on POSIX. Windows cannot fsync a directory
+// (FlushFileBuffers on a directory handle is "Access is denied"), which failed
+// every traffic binding there; NTFS journals the rename itself.
+func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	d, err := os.Open(dir)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer d.Close()
-	return hash, d.Sync()
+	return d.Sync()
 }
 
 // StageFindingsExport freezes bindings/report versions and makes private body

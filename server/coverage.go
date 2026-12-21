@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Coverage map: which endpoint of a task was tested for which bug class, so

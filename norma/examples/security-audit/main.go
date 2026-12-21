@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Autumn-27/norma/agentcore"
-	"github.com/Autumn-27/norma/harness"
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/permission"
-	"github.com/Autumn-27/norma/subagent"
-	"github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/norma/agentcore"
+	"github.com/liyander/A.R.C.A.N.E/norma/harness"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
+	"github.com/liyander/A.R.C.A.N.E/norma/subagent"
+	"github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 func main() {

@@ -20,12 +20,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/llmrec"
-	"github.com/Autumn-27/norma/agentcore"
-	"github.com/Autumn-27/norma/compaction"
-	"github.com/Autumn-27/norma/llm"
-	acperm "github.com/Autumn-27/norma/permission"
-	"github.com/Autumn-27/norma/transcript"
+	"github.com/liyander/A.R.C.A.N.E/llmrec"
+	"github.com/liyander/A.R.C.A.N.E/norma/agentcore"
+	"github.com/liyander/A.R.C.A.N.E/norma/compaction"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	acperm "github.com/liyander/A.R.C.A.N.E/norma/permission"
+	"github.com/liyander/A.R.C.A.N.E/norma/transcript"
 )
 
 // Config describes the LLM backend resolved from the environment.
@@ -289,6 +289,11 @@ func (c Config) NewProvider() (llm.Provider, error) {
 var nonFailoverHTTPStatus = regexp.MustCompile(`(?:status(?:\s+code)?|http(?:\s+status)?)\s*[=:]?\s*(?:401|403|5\d\d)\b`)
 var transientQuotaLimit = regexp.MustCompile(`(?i)(?:\b(?:rpm|tpm|rpd|qps)\b|quota[_\s-]*metric|rate[_\s-]*limit|too many requests|(?:requests?|tokens?)\s+(?:per|/)\s*(?:second|minute)|(?:per|/)\s*(?:second|minute)\s+(?:requests?|tokens?)|generate[_\s-]*requests[_\s-]*per[_\s-]*(?:minute|second)|tokens?[_\s-]*per[_\s-]*(?:minute|second))`)
 
+var (
+	retryHintRe  = regexp.MustCompile(`(?i)retry in \d|retrydelay`)
+	dailyQuotaRe = regexp.MustCompile(`(?i)per[_\s-]*day|perday|daily`)
+)
+
 func IsQuotaExhaustedMessage(message string) bool {
 	message = strings.ToLower(message)
 	// Authentication/authorization and provider-side 5xx failures never rotate,
@@ -302,11 +307,17 @@ func IsQuotaExhaustedMessage(message string) bool {
 	if transientQuotaLimit.MatchString(message) {
 		return false
 	}
+	// A short wait offered by the server ("Please retry in 7s", Google's
+	// retryDelay) is a rate limit, unless the limit is a daily one.
+	if retryHintRe.MatchString(message) && !dailyQuotaRe.MatchString(message) {
+		return false
+	}
 	markers := []string{
 		"insufficient_quota", "quota_exceeded", "quota exceeded", "quota exhausted",
 		"exceeded your current quota", "billing_hard_limit_reached",
 		"billing hard limit", "billing_not_active", "credit balance", "insufficient credit",
 		"insufficient balance", "balance is too low", "payment required", "status 402",
+		"daily free allocation", "used up your daily", // Cloudflare Workers AI free tier (code 4006)
 		"\u4f59\u989d\u4e0d\u8db3", "\u989d\u5ea6\u4e0d\u8db3", "\u989d\u5ea6\u5df2\u7528\u5c3d", "\u6b20\u8d39", // Chinese provider messages: insufficient balance, insufficient quota, quota used up, account in arrears
 	}
 	for _, marker := range markers {
@@ -397,8 +408,15 @@ func requestBodySnapshot(req *http.Request) string {
 	return string(b)
 }
 
+// modelResponseHeaderTimeout bounds how long a model API may take to start
+// answering; generous enough for a slow non-streaming completion.
+const modelResponseHeaderTimeout = 5 * time.Minute
+
 func quotaAwareHTTPClient(proxy, sessionHeaderKey string) (*http.Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// Without this a provider that accepts the connection but never answers hangs
+	// the task with no error, so neither retry nor profile failover ever runs.
+	transport.ResponseHeaderTimeout = modelResponseHeaderTimeout
 	proxy = strings.TrimSpace(proxy)
 	if proxy == "" {
 		transport.Proxy = nil // empty = direct connection; does not fall back to the HTTP_PROXY/HTTPS_PROXY environment variables

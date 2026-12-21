@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/norma/noa"
+	"github.com/liyander/A.R.C.A.N.E/norma/noa"
 )
 
 // Multi-tier compression is what keeps summaries from accumulating without

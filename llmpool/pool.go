@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/Autumn-27/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
 )
 
 // Member is one LLM profile in the chain, already built into a provider (wrapped
@@ -255,9 +255,15 @@ func isHardFailure(err error) bool {
 	switch statusOf(err) {
 	case 401, 402, 403, 404:
 		return true
+	case 429:
+		// A used-up daily allowance stays used up until tomorrow: retrying the
+		// same profile a few more times only burns the run's time.
+		return dailyQuotaRe.MatchString(err.Error())
 	}
 	return false
 }
+
+var dailyQuotaRe = regexp.MustCompile(`(?i)per[ _-]?day|daily|PerDay|free allocation|quota exceeded for metric.*day`)
 
 // trimErr shortens an error for logs/UI — provider bodies can be long.
 func trimErr(err error) string {

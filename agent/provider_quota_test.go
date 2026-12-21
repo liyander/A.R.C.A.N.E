@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
 )
 
 type roundTripperFunc func(*http.Request) (*http.Response, error)

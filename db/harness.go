@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -643,4 +644,24 @@ func (d *DB) TaskTiming(taskID int64) (status string, created time.Time, firstRu
 		completed = &cp.Time
 	}
 	return
+}
+
+// RecordRecall logs which playbooks and earlier findings were injected into an
+// intent's prompt, as a "recall" harness event, so recall shows up on the
+// harness page and in evaluations instead of acting silently.
+func (s *ExplorationStore) RecordRecall(intentID int64, items []RecallItem) {
+	if s == nil || s.db == nil || len(items) == 0 {
+		return
+	}
+	var taskID int64
+	_ = s.db.QueryRow(`SELECT id FROM tasks WHERE exploration_id=$1 ORDER BY id LIMIT 1`, s.expID).Scan(&taskID)
+	parts := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.Kind == "playbook" {
+			parts = append(parts, fmt.Sprintf("playbook #%d %q", it.ID, it.Title))
+		} else {
+			parts = append(parts, fmt.Sprintf("finding #%d (task %d) %q", it.ID, it.TaskID, it.Title))
+		}
+	}
+	s.db.AddHarnessEvent(taskID, intentID, "recall", "", strings.Join(parts, "; "))
 }

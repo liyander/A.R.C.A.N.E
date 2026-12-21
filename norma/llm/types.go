@@ -45,6 +45,12 @@ type ContentBlock struct {
 	ID    string          `json:"id,omitempty"`
 	Name  string          `json:"name,omitempty"`
 	Input json.RawMessage `json:"input,omitempty"`
+	// Extra is opaque provider data that must be sent back with this tool call
+	// on the next turn. Gemini's OpenAI-compatible API puts the call's thought
+	// signature in tool_calls[].extra_content and rejects the replayed history
+	// with a 400 when it is missing. Only the Chat Completions provider reads it;
+	// the Anthropic provider strips it.
+	Extra json.RawMessage `json:"extra,omitempty"`
 
 	// ToolResult: the outcome of a tool, fed back to the model.
 	ToolUseID string         `json:"tool_use_id,omitempty"`

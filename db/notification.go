@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/notify"
+	"github.com/liyander/A.R.C.A.N.E/notify"
 )
 
 // This file is the channel config and event layer for IM notifications. For claiming delivery jobs and state transitions see

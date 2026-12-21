@@ -19,6 +19,20 @@ const components: Components = {
     <a className="text-primary underline underline-offset-2" target="_blank" rel="noreferrer" {...p} />
   ),
   hr: () => <hr className="my-2 border-border" />,
+  // Report screenshots: framed, scaled to the column, full size on click.
+  img: ({ node, src, alt, ...p }) =>
+    typeof src === "string" && src ? (
+      <a href={src} target="_blank" rel="noreferrer" className="my-1.5 block w-fit max-w-full">
+        {/* biome-ignore lint/performance/noImgElement: static export, images come from the API */}
+        <img
+          src={src}
+          alt={alt ?? ""}
+          loading="lazy"
+          className="max-h-[480px] max-w-full rounded-md border border-border object-contain object-top"
+          {...p}
+        />
+      </a>
+    ) : null,
   blockquote: ({ node, ...p }) => (
     <blockquote className="my-1 border-l-2 border-border pl-2.5 text-muted-foreground" {...p} />
   ),

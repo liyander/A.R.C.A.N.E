@@ -48,7 +48,7 @@ jobs:
             echo 'Expected a version tag such as v0.3.16' >&2; exit 1;
           }
           image="$DOCKERHUB_IMAGE"
-          if [[ -z "$image" && "$GITHUB_REPOSITORY" == 'Autumn-27/ARTEX' ]]; then
+          if [[ -z "$image" && "$GITHUB_REPOSITORY" == 'liyander/A.R.C.A.N.E.' ]]; then
             image=autumn27/artex
           fi
           [[ "$image" =~ ^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9._-]*$ ]] || {

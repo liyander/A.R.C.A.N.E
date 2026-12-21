@@ -21,9 +21,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/report"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/report"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Audit log: who changed what. Every mutating API request is recorded by the
@@ -69,6 +69,12 @@ func (s *Server) auditMiddleware(h http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		default:
+			h.ServeHTTP(w, r)
+			return
+		}
+		// Live-view input (every click and keystroke) is logged as tab events
+		// instead; an audit row per keystroke would slow the browser down.
+		if strings.HasPrefix(r.URL.Path, "/api/browser/tabs/") && strings.HasSuffix(r.URL.Path, "/input") {
 			h.ServeHTTP(w, r)
 			return
 		}

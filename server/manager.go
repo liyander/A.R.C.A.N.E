@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	pgdb "github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/enrich"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/traffic"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	pgdb "github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/enrich"
+	"github.com/liyander/A.R.C.A.N.E/guard"
+	"github.com/liyander/A.R.C.A.N.E/intercept"
+	"github.com/liyander/A.R.C.A.N.E/traffic"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Task is one engagement: a description + goal + its own exploration store,
@@ -385,6 +385,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err := pg.EnsureAutomationTables(); err != nil {
 		log.Printf("[automation] create tables: %v", err)
 	}
+	if err := pg.EnsurePoCTables(); err != nil {
+		log.Printf("[poc] create tables: %v", err)
+	}
 	agent.SetHarnessConfigSource(func() agent.HarnessConfig { return harnessConfig(pg) })
 	if err := pg.EnsureHuntTables(); err != nil {
 		log.Printf("[hunt] create tables: %v", err)
@@ -528,7 +531,7 @@ func (m *Manager) LLMPoolEnabled() bool {
 	if m.pg == nil {
 		return false
 	}
-	return m.pg.GetBool(settingLLMPoolOn, false)
+	return m.pg.GetBool(settingLLMPoolOn, true) // on unless turned off: a used-up key should not stop a run
 }
 
 // SetLLMPoolEnabled persists the failover toggle. Callers rebuild agents
@@ -542,7 +545,7 @@ func (m *Manager) LLMPoolBindFallback() bool {
 	if m.pg == nil {
 		return false
 	}
-	return m.pg.GetBool(settingLLMPoolBindFallback, false)
+	return m.pg.GetBool(settingLLMPoolBindFallback, true)
 }
 
 // SetLLMPoolBindFallback persists the bound-profile fallback toggle. Callers

@@ -3,8 +3,8 @@ package noaadapter
 import (
 	"time"
 
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/noa"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/noa"
 )
 
 // Materialize applies a session's compression state to a message array so the

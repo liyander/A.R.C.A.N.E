@@ -29,7 +29,7 @@ func TestXrefsFindCallers(t *testing.T) {
 		t.Fatal("no references indexed")
 	}
 	// This test calls BuildXrefs directly, so it must show up as a caller.
-	r, err := x.To("github.com/Autumn-27/artex/reverse.BuildXrefs", 50)
+	r, err := x.To("github.com/liyander/A.R.C.A.N.E/reverse.BuildXrefs", 50)
 	if err != nil {
 		t.Fatal(err)
 	}

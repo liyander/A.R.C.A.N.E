@@ -1600,6 +1600,67 @@ export const api = {
     return get<{ entries: AuditEntry[] }>(`/audit-log?${p}`).then((r) => arr(r.entries));
   },
   evidenceBundles: () => get<{ bundles: EvidenceBundle[] }>("/evidence/bundles").then((r) => arr(r.bundles)),
+
+  // ---- PoC scripts ----
+  pocs: (q: { task?: string; finding?: string }) => {
+    const p = new URLSearchParams();
+    if (q.task) p.set("task", q.task);
+    if (q.finding) p.set("finding", q.finding);
+    return get<{ pocs: PoCScript[] }>(`/pocs?${p}`).then((r) => arr(r.pocs));
+  },
+  poc: (id: string) =>
+    get<{ poc: PoCScript; runs: PoCRun[] }>(`/pocs/${id}`).then((r) => ({ ...r, runs: arr(r.runs) })),
+  savePoc: (p: PoCScriptInput) => post<{ poc: PoCScript }>("/pocs", p).then((r) => r.poc),
+  deletePoc: (id: string) => del<{ deleted: number }>(`/pocs/${id}`),
+  runPoc: (id: string) => post<{ run: PoCRun }>(`/pocs/${id}/run`, {}).then((r) => r.run),
+  /** mode "ai" (default) starts the PoC writer per finding; "template" builds scripts from traffic at once. */
+  generatePocs: (q: { finding_id?: string; task_id?: string; mode?: "ai" | "template" }) =>
+    post<{ results: { finding_id: string; poc?: PoCScript; job?: AgentJob; error?: string }[] }>(
+      "/pocs/generate",
+      q,
+    ).then((r) => arr(r.results)),
+  browserTabs: (taskId?: string | number) =>
+    get<{ tabs: BrowserTab[]; available: boolean }>(`/browser/tabs${taskId ? `?task_id=${taskId}` : ""}`).then((r) => ({
+      tabs: arr(r.tabs),
+      available: r.available,
+    })),
+  browserProofs: (taskId?: string | number) =>
+    get<{ proofs: BrowserProof[] }>(`/browser/proofs${taskId ? `?task_id=${taskId}` : ""}`).then((r) => arr(r.proofs)),
+  operatorBrowser: () => get<OperatorBrowser>("/browser/operator").then(normOperator),
+  startOperatorBrowser: (record: boolean, url?: string, account: BrowserAccount = "a") =>
+    post<OperatorBrowser>("/browser/operator/start", { record, url, account }).then(normOperator),
+  stopOperatorBrowser: (account: BrowserAccount = "a") =>
+    post<OperatorBrowser>("/browser/operator/stop", { account }).then(normOperator),
+  newOperatorTab: (url?: string, account: BrowserAccount = "a") =>
+    post<OperatorBrowser>("/browser/operator/tabs", { url, account }).then(normOperator),
+  browserDevtools: (tabId: string, since: number, netSince: number) =>
+    get<{ events: BrowserEvent[]; requests: BrowserRequest[]; recording: boolean }>(
+      `/browser/tabs/${tabId}/devtools?since=${since}&net_since=${netSince}`,
+    ).then((r) => ({ ...r, events: arr(r.events), requests: arr(r.requests) })),
+  browserRequest: (tabId: string, rid: string) =>
+    get<{ request: BrowserRequest; body: string }>(`/browser/tabs/${tabId}/requests/${encodeURIComponent(rid)}`),
+  browserReplay: (tabId: string, req: { method: string; url: string; headers: Record<string, string>; body: string }) =>
+    post<BrowserReplayResult>(`/browser/tabs/${tabId}/replay`, req),
+  browserInspect: (tabId: string, x: number, y: number) =>
+    post<BrowserElement>(`/browser/tabs/${tabId}/inspect`, { x, y }),
+  browserFlow: (tabId: string, action: "start" | "stop" | "cancel", name?: string) =>
+    post<BrowserFlowResult>(`/browser/tabs/${tabId}/flow`, { action, name }),
+  exploitPages: () =>
+    get<{ pages: ExploitPage[]; base: string }>("/exploits").then((r) => ({ ...r, pages: arr(r.pages) })),
+  deleteExploitPage: (id: string) => del<{ deleted: string }>(`/exploits/${id}`),
+  cveLookup: (product: string, version: string, exploits = false) =>
+    get<{ cves: CVEItem[] }>(
+      `/cve?product=${encodeURIComponent(product)}&version=${encodeURIComponent(version)}${exploits ? "&exploits=1" : ""}`,
+    ).then((r) => arr(r.cves)),
+  cveExploits: (id: string) =>
+    get<{ exploits: CVEExploit[] }>(`/cve/${encodeURIComponent(id)}/exploits`).then((r) => arr(r.exploits)),
+  remoteAccess: () => get<RemoteAccess>("/remote-access"),
+  startRemoteAccess: (callbacks: boolean) => post<RemoteAccess>("/remote-access/start", { callbacks }),
+  stopRemoteAccess: () => post<RemoteAccess>("/remote-access/stop", {}),
+  setOperatorTab: (tabId: string) =>
+    post<OperatorBrowser>("/browser/operator/active", { tab_id: tabId }).then(normOperator),
+  browserInput: (id: string, body: BrowserInput) => post<{ ok: boolean }>(`/browser/tabs/${id}/input`, body),
+  closeBrowserTab: (id: string) => del<{ ok: boolean }>(`/browser/tabs/${id}`),
   buildEvidenceBundle: (taskId: string | number) => post<EvidenceBundle>(`/tasks/${taskId}/evidence-bundle`, {}),
   deleteEvidenceBundle: (name: string) => del<{ ok: boolean }>(`/evidence/bundles/${encodeURIComponent(name)}`),
   downloadEvidenceBundle: async (name: string) => {
@@ -1809,6 +1870,7 @@ export interface FindingSubmission {
   cvss_score: number;
   body: string;
   asset: string;
+  attachments?: { name: string; url: string; caption: string }[] | null;
 }
 
 export interface ReverseFile {
@@ -2185,7 +2247,165 @@ export interface RecallItem {
   score: number;
 }
 
-export type AgentJobKind = "verify" | "lessons" | "playbook";
+export type AgentJobKind = "verify" | "lessons" | "playbook" | "poc";
+
+export interface BrowserTab {
+  id: string;
+  name: string;
+  task_id: number;
+  browser: string;
+  url: string;
+  title: string;
+  viewers: number;
+  last_used: string;
+  created: string;
+}
+
+export interface BrowserProof {
+  task_id: number;
+  at: string;
+  tab: string;
+  dialog: string;
+  page: string;
+  shot: string;
+  clip?: string;
+}
+
+export type BrowserAccount = "a" | "b";
+
+export interface OperatorAccount {
+  running: boolean;
+  record: boolean;
+  active: string;
+  tabs: BrowserTab[];
+}
+
+export interface OperatorBrowser extends OperatorAccount {
+  available: boolean;
+  proxy: boolean;
+  second: OperatorAccount;
+}
+
+function normOperator(r: OperatorBrowser): OperatorBrowser {
+  const second = r.second ?? { running: false, record: true, active: "", tabs: [] };
+  return { ...r, tabs: arr(r.tabs), second: { ...second, tabs: arr(second.tabs) } };
+}
+
+export interface BrowserEvent {
+  seq: number;
+  at: string;
+  kind: string;
+  text: string;
+}
+
+export interface BrowserRequest {
+  id: string;
+  seq: number;
+  started: string;
+  method: string;
+  url: string;
+  type: string;
+  status: number;
+  mime?: string;
+  size: number;
+  duration_ms: number;
+  failed?: string;
+  req_headers?: Record<string, string>;
+  post_data?: string;
+  res_headers?: Record<string, string>;
+}
+
+export interface BrowserReplayResult {
+  status?: number;
+  type?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  ms?: number;
+  error?: string;
+}
+
+export interface BrowserElement {
+  tag: string;
+  selector: string;
+  text: string;
+  attrs: Record<string, string>;
+  type: string;
+  name: string;
+  form: string;
+  html: string;
+}
+
+export interface BrowserFlowResult {
+  recording: boolean;
+  browser_steps?: Record<string, unknown>[];
+  macro_steps?: { method: string; url: string; body?: string }[] | null;
+  macro?: { id: number; name: string };
+}
+
+export interface ExploitHit {
+  at: string;
+  ip: string;
+  method: string;
+  path: string;
+  ua?: string;
+  query?: string;
+  body?: string;
+}
+
+export interface ExploitPage {
+  id: string;
+  task_id: number;
+  label: string;
+  url: string;
+  content_type: string;
+  created: string;
+  hits: number;
+  body?: string;
+  log?: ExploitHit[];
+}
+
+export interface CVEExploit {
+  name: string;
+  url: string;
+  stars: number;
+  description?: string;
+}
+
+export interface CVEItem {
+  id: string;
+  published: string;
+  score: number;
+  severity: string;
+  vector?: string;
+  summary: string;
+  match: string;
+  known_exploited?: boolean;
+  exploit_refs?: string[];
+  public_exploits?: CVEExploit[];
+}
+
+export interface TunnelState {
+  running: boolean;
+  url?: string;
+  started?: string;
+}
+
+export interface RemoteAccess {
+  installed: boolean;
+  console: TunnelState;
+  callbacks: TunnelState;
+  install_hint: string;
+}
+
+export type BrowserInput =
+  | { type: "click"; x: number; y: number; count?: number }
+  | { type: "move"; x: number; y: number }
+  | { type: "scroll"; x: number; y: number; dx?: number; dy: number }
+  | { type: "type"; text: string }
+  | { type: "key"; key: string }
+  | { type: "navigate"; url: string }
+  | { type: "back" }
+  | { type: "reload" };
 
 export interface AgentJob {
   id: number;
@@ -2342,4 +2562,49 @@ export interface BundleVerification {
   generated_at: string;
   generated_by: string;
   files: number;
+}
+
+export interface PoCScript {
+  id: string;
+  task_id?: string;
+  intent_id?: string;
+  finding_id?: string;
+  title: string;
+  language: "python" | "bash" | "powershell" | string;
+  script: string;
+  indicator: string;
+  notes: string;
+  source: "generated" | "agent" | "operator" | string;
+  created_by: string;
+  status: "untested" | "reproduced" | "failed" | string;
+  last_run_at?: string;
+  created_at: string;
+  updated_at: string;
+  intent_text?: string;
+  finding?: string;
+}
+
+export interface PoCScriptInput {
+  id?: string;
+  task_id?: string;
+  finding_id?: string;
+  title: string;
+  language: string;
+  script: string;
+  indicator?: string;
+  notes?: string;
+}
+
+export interface PoCRun {
+  id: string;
+  poc_id: string;
+  exit_code: number;
+  timed_out: boolean;
+  reproduced: boolean;
+  stdout: string;
+  stderr: string;
+  script_sha: string;
+  run_by: string;
+  duration_ms: number;
+  created_at: string;
 }

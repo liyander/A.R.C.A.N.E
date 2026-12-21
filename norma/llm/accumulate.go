@@ -44,11 +44,19 @@ func (a *Accumulator) Add(ev StreamEvent) {
 	case SEToolUseStart:
 		a.flushText()
 		a.flushThinking()
-		a.blocks = append(a.blocks, ContentBlock{Type: BlockToolUse, ID: ev.ToolID, Name: ev.ToolName})
+		a.blocks = append(a.blocks, ContentBlock{Type: BlockToolUse, ID: ev.ToolID, Name: ev.ToolName, Extra: ev.Extra})
 		a.toolInputs = append(a.toolInputs, &strings.Builder{})
 	case SEToolInputJSON:
 		if n := len(a.toolInputs); n > 0 {
 			a.toolInputs[n-1].WriteString(ev.Text)
+		}
+		if len(ev.Extra) > 0 {
+			for i := len(a.blocks) - 1; i >= 0; i-- {
+				if a.blocks[i].Type == BlockToolUse {
+					a.blocks[i].Extra = ev.Extra
+					break
+				}
+			}
 		}
 	case SEMessageDelta:
 		if ev.StopReason != "" {

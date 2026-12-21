@@ -10,7 +10,7 @@ import (
 func NewTaskStop() CoreTool {
 	return Build(Spec{
 		Name:        "TaskStop",
-		Description: "Stops a running background task, killing its process tree. Pass a task_id, or omit it to stop all running tasks.",
+		Description: "Stops a background shell process started with run_in_background, killing its process tree. Pass a task_id, or omit it to stop all of them. It does not end your own work: to finish, reply with your conclusion.",
 		Prompt:      "Provide task_id to stop one task, or leave it empty to stop all running tasks.",
 		Schema: map[string]any{
 			"type": "object",
@@ -34,6 +34,9 @@ func runTaskStop(_ context.Context, input json.RawMessage, tc *ToolContext) (Res
 	}
 	if in.TaskID == "" {
 		n := tc.Tasks.KillAll()
+		if n == 0 {
+			return Text("No background processes were running, so nothing was stopped. TaskStop does not end your own work: to finish, reply with your conclusion as plain text (report any proven vulnerability with report_finding first)."), nil
+		}
 		return Text(fmt.Sprintf("Stopped %d running task(s).", n)), nil
 	}
 	if tc.Tasks.Kill(in.TaskID) {

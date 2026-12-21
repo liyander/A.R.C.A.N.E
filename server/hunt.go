@@ -21,10 +21,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/notify"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/notify"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Hunt features:
@@ -68,6 +68,8 @@ func (s *Server) seedHuntTools() {
 // startHunt launches the background parts: callback server, surface watcher, approval alerts.
 func (s *Server) startHunt(ctx context.Context) {
 	s.seedHuntTools()
+	s.seedExploitTools()
+	s.seedCVETools()
 	s.seedReverseTools()
 	s.seedExtraTools()
 	s.seedAutomation()
@@ -232,6 +234,10 @@ func oobTokenFrom(r *http.Request) string {
 }
 
 func (s *Server) oobHandler(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/x/") {
+		s.exploitHandler(w, r) // pages hosted with exploit_server
+		return
+	}
 	token := oobTokenFrom(r)
 	if token == "" {
 		http.NotFound(w, r)
@@ -274,7 +280,14 @@ func (s *Server) oobHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) oobBase() (string, string) {
-	return strings.TrimRight(s.setting(settingOOBPublicBase, ""), "/"), strings.Trim(s.setting(settingOOBDomain, ""), ". ")
+	oobPublicOverride.RLock()
+	tunnel := oobPublicOverride.base
+	oobPublicOverride.RUnlock()
+	base := strings.TrimRight(s.setting(settingOOBPublicBase, ""), "/")
+	if tunnel != "" && base == "" {
+		base = tunnel // the remote-access callback tunnel, while it runs
+	}
+	return base, strings.Trim(s.setting(settingOOBDomain, ""), ". ")
 }
 
 func (s *Server) toolOOBNewURL() actool.CoreTool {
@@ -1427,12 +1440,62 @@ func (s *Server) findingSubmissionAPI(w http.ResponseWriter, r *http.Request) {
 	if len(f.AssetIDs) > 0 {
 		assets, _ = s.m.pg.NotificationAssetNames(r.Context(), f.AssetIDs)
 	}
+	// The agent's PoC script stands in when nobody wrote one by hand: the one
+	// that reproduced the finding first.
+	pocNote := ""
+	if exploit == nil || strings.TrimSpace(exploit.Script) == "" {
+		if pocs, err := s.m.pg.ListPoCs(0, id, 20); err == nil {
+			var best *db.PoCScript
+			for _, p := range pocs {
+				if best == nil || (p.Status == "reproduced" && best.Status != "reproduced") {
+					best = p
+				}
+			}
+			if best != nil {
+				ex := db.FindingExploit{FindingID: id, Language: best.Language, Script: best.Script}
+				if exploit != nil {
+					ex.Steps, ex.Setup, ex.ExpectedResult = exploit.Steps, exploit.Setup, exploit.ExpectedResult
+				}
+				exploit = &ex
+				if best.Status == "reproduced" {
+					pocNote = "The PoC script below was run and reproduced the issue"
+					if best.Indicator != "" {
+						pocNote += " (success indicator: " + notify.OneLine(best.Indicator, 200) + ")"
+					}
+					pocNote += "."
+				}
+			}
+		}
+	}
 	title, body := buildSubmission(platform, f, vec, score, bindings, exploit, assets)
+	// Proof media from the finding's task: browser screenshots and clips taken
+	// the moment a payload fired. Listed so they can be attached.
+	var attachments []map[string]string
+	if f.TaskID != nil {
+		for i, p := range browserProofs(*f.TaskID, 6) {
+			attachments = append(attachments, map[string]string{"name": fmt.Sprintf("proof-%d.png", i+1), "url": p.Shot, "caption": p.Dialog + " on " + p.Page})
+			if p.Clip != "" {
+				attachments = append(attachments, map[string]string{"name": fmt.Sprintf("proof-%d.gif", i+1), "url": p.Clip, "caption": "the moments around " + p.Dialog})
+			}
+		}
+	}
+	if pocNote != "" || len(attachments) > 0 {
+		var extra strings.Builder
+		extra.WriteString("\n## Proof\n\n")
+		if pocNote != "" {
+			extra.WriteString(pocNote + "\n\n")
+		}
+		for _, a := range attachments {
+			fmt.Fprintf(&extra, "- **%s** (attached): %s\n", a["name"], notify.OneLine(a["caption"], 200))
+		}
+		body += extra.String()
+	}
 	sev := f.Severity
 	if vec != "" {
 		_, sev, _ = cvss31Score(vec)
 	}
-	writeJSON(w, 200, map[string]any{"platform": platform, "title": title, "severity": sev, "cvss_vector": vec, "cvss_score": score, "body": body, "asset": strings.Join(assets, ", ")})
+	writeJSON(w, 200, map[string]any{"platform": platform, "title": title, "severity": sev, "cvss_vector": vec, "cvss_score": score, "body": body,
+		"asset": strings.Join(assets, ", "), "attachments": attachments})
 }
 
 func buildSubmission(platform string, f *db.DBFinding, vec string, score float64, bindings []db.FindingTrafficBinding, ex *db.FindingExploit, assets []string) (string, string) {

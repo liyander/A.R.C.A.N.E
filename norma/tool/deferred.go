@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Autumn-27/norma/permission"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
 )
 
 // Deferred tools: a mechanism to keep a tool callable while withholding its schema

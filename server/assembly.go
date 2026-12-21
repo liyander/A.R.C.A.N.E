@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/traffic"
-	"github.com/Autumn-27/norma/skill"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/traffic"
+	"github.com/liyander/A.R.C.A.N.E/norma/skill"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // wireAgentAugment connects the PG agent_visibility table into the agent runtime:
@@ -258,6 +258,9 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 		for _, t := range tools {
 			row, known := byKey[t.Name()]
 			if !known { // MCP/skill/host tool: no row → untouched
+				if agentKey == pilotAgentKey && requiresTaskID(t) {
+					continue // the AI browser copilot runs outside any task
+				}
 				out = append(out, t)
 				continue
 			}
@@ -370,4 +373,22 @@ func jsonStrMap(raw json.RawMessage) map[string]string {
 		_ = json.Unmarshal(raw, &out)
 	}
 	return out
+}
+
+// requiresTaskID reports whether a tool cannot run without a task_id.
+func requiresTaskID(t actool.CoreTool) bool {
+	req, _ := t.InputSchema()["required"].([]string)
+	for _, r := range req {
+		if r == "task_id" {
+			return true
+		}
+	}
+	if ri, ok := t.InputSchema()["required"].([]any); ok {
+		for _, r := range ri {
+			if r == "task_id" {
+				return true
+			}
+		}
+	}
+	return false
 }

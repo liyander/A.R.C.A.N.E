@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/selfupdate"
+	"github.com/liyander/A.R.C.A.N.E/selfupdate"
 )
 
 // The HTTP surface of the one-click update on the page. The real download/verify/swap logic all lives in the selfupdate package;

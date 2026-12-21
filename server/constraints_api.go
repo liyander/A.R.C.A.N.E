@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/liyander/A.R.C.A.N.E/db"
 )
 
 // Manual CRUD API for the Overview "Constraints" panel + parsing of the injection-scope switches. Operation constraints (allow/deny) and the agent-side

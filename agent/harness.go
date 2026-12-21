@@ -12,11 +12,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/norma/harness"
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/norma/harness"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // HarnessConfig holds the operator's switches for the agent harness: loop
@@ -179,6 +179,7 @@ func recallBlock(ts *db.ExplorationStore, intent *db.Node) string {
 	if err != nil || len(items) == 0 {
 		return ""
 	}
+	ts.RecordRecall(intent.ID, items)
 	var b strings.Builder
 	b.WriteString("\n\n[Recalled from earlier work (matched on this intent's wording; use what fits, ignore the rest). Read a playbook in full with find_playbooks]:")
 	for _, it := range items {
@@ -204,7 +205,7 @@ func recallBlock(ts *db.ExplorationStore, intent *db.Node) string {
 func delegateAllowed(name string) bool {
 	switch name {
 	case "Bash", "Read", "Write", "Edit", "LS", "TodoWrite",
-		"analyze_js", "oob_new_url", "oob_check", "recall_target", "find_playbooks",
+		"analyze_js", "oob_new_url", "oob_check", "recall_target", "find_playbooks", "cve_lookup",
 		"list_findings", "list_assets", "search_all_worker_traces", "get_worker_trace", "node_detail",
 		"compare_access", "list_test_accounts", "traffic_secrets", "list_login_macros":
 		return true

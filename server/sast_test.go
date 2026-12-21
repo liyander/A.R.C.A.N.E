@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sast"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/sast"
 )
 
 const sastTestSARIF = `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"semgrep","rules":[

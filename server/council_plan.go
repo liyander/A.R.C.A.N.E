@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
 )
 
 // Planning debate: before the first planning round of a council task, every

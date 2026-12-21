@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/liyander/A.R.C.A.N.E/db"
 )
 
 // Manual CRUD API for the Overview "Goals" panel. Writes the same goal nodes as the agent-side set_goals tool,

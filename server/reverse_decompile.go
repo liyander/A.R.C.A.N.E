@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	actool "github.com/Autumn-27/norma/tool"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Decompilation with external tools, used only when installed:

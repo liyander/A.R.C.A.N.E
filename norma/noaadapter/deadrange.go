@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Autumn-27/norma/noa"
+	"github.com/liyander/A.R.C.A.N.E/norma/noa"
 )
 
 // DeadRangeTracker breaks the loop where a model keeps asking to compress refs

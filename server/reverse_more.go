@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/notify"
-	"github.com/Autumn-27/artex/reverse"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/notify"
+	"github.com/liyander/A.R.C.A.N.E/reverse"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // Reverse engineering, second layer: cross-references, binary diff, dependency

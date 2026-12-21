@@ -329,6 +329,26 @@ export function SubmissionDialog({ findingId }: { findingId: string }) {
             <p className="text-xs text-muted-foreground">
               Edits here are for copying only. Regenerate by switching platform.
             </p>
+            {sub?.attachments && sub.attachments.length > 0 && (
+              <div className="space-y-1.5 rounded-md border p-3">
+                <p className="font-medium text-sm">Attach to the report</p>
+                <p className="text-muted-foreground text-xs">
+                  Proof captured when the payload fired. Download each one and attach it on the platform.
+                </p>
+                <ul className="space-y-1 text-xs">
+                  {sub.attachments.map((a) => (
+                    <li key={a.url} className="flex items-center gap-2">
+                      <a href={a.url} download={a.name} className="font-mono text-primary hover:underline">
+                        {a.name}
+                      </a>
+                      <span className="truncate text-muted-foreground" title={a.caption}>
+                        {a.caption}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         </div>
       </DialogContent>

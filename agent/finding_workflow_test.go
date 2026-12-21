@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	actool "github.com/Autumn-27/norma/tool"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 func TestFindingWorkflowSharedAssemblyAndSwitch(t *testing.T) {

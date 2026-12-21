@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/Autumn-27/norma/permission"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
 )
 
 // The interactive-shell tool family (opt-in; NOT in DefaultTools). ShellSessionTools

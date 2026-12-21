@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
-	acperm "github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	acperm "github.com/liyander/A.R.C.A.N.E/norma/permission"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,
@@ -1162,12 +1162,14 @@ func (t *ToolSet) listGoals() actool.CoreTool {
 }
 
 func (t *ToolSet) proveGoal() actool.CoreTool {
-	return t.writeExpTool("prove_goal", "Call this when you judge that a finding/fact proves a goal is achieved: connects the evidence node to the goal node and marks the goal met.",
+	return t.writeExpTool("prove_goal", "Call this when you judge that a finding/fact proves a goal is achieved: connects the evidence node to the goal node and marks the goal met. "+
+		"The evidence must show the goal's outcome itself, not a weakness that could lead to it: a goal to log in as a user needs evidence of that login, a goal to read a file needs the file's content, a goal to display a value needs that value in a response. "+
+		"A finding that only shows the vulnerability exists does not prove an outcome goal; dispatch an intent to carry the exploit through instead. When every goal is met the whole task ends.",
 		obj(map[string]any{
 			"goal_id":     idp("Goal node id"),
 			"evidence_id": idp("Id of the finding/fact node that proves it"),
-			"reason":      str("Why this evidence satisfies the goal"),
-		}, "goal_id", "evidence_id"),
+			"reason":      str("Quote the part of the evidence that shows the goal's outcome, and say why that outcome is what the goal asks for"),
+		}, "goal_id", "evidence_id", "reason"),
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
 				GoalID     json.RawMessage `json:"goal_id"`
@@ -1178,6 +1180,12 @@ func (t *ToolSet) proveGoal() actool.CoreTool {
 			goal, ev := pid(a.GoalID), pid(a.EvidenceID)
 			if goal == 0 || ev == 0 {
 				return actool.Errorf("goal_id and evidence_id are required"), nil
+			}
+			// Lab runs ended tasks early: a finding that a parameter was injectable
+			// was accepted as proof of "log in as administrator". Make the planner
+			// state the outcome it is relying on.
+			if len(strings.Fields(a.Reason)) < 6 {
+				return actool.Errorf("reason is required: quote the part of the evidence that shows the goal's outcome (not just that a vulnerability exists) and why it satisfies the goal"), nil
 			}
 			goalNode, err := t.ts.GetNode(goal)
 			if err != nil || goalNode == nil || goalNode.Kind != db.KindGoal {

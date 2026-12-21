@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	actool "github.com/Autumn-27/norma/tool"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // PeerHelper lets a worker in council mode ask another council member — a

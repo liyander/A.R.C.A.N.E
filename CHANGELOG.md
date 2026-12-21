@@ -6,7 +6,8 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Rebrand and interface redesign
 
-- **The product is now A.R.C.A.N.E.** (Automatic Reconnaissance & Critical Attack Network Engine), with a new logo and favicon. Environment variables, the binary name, the module path and the sign-in username are unchanged so existing deployments keep working.
+- **The product is now A.R.C.A.N.E.** (Automatic Reconnaissance & Critical Attack Network Engine), with a new logo and favicon. Environment variables, the binary name and the sign-in username are unchanged so existing deployments keep working.
+- **New repository and module path:** the code lives at `github.com/liyander/A.R.C.A.N.E.`, and the Go module is `github.com/liyander/A.R.C.A.N.E` (Go doesn't allow the trailing dot), with norma at `github.com/liyander/A.R.C.A.N.E/norma`. Release workflows, the self-updater, links and credits point to the new repository.
 - **New web interface**: a two-row top navigation (sections, then the pages of the current section) replaces the sidebar, with a status bar, a page search (`Ctrl+K`), multiple theme presets in light and dark, and redesigned sign-in and setup pages. See `docs/operator-console.md`.
 - **Typeface and text size** can be chosen under System settings → Appearance; both are stored in the browser.
 - **Fixed:** the page-navigation row under the top bar was slightly transparent, so the page heading showed through it while scrolling. It is now opaque.
@@ -80,6 +81,86 @@ Notable changes to this project are recorded in this file. The format follows [K
 - **Audit log and evidence bundles** (Platform → Audit log): mutating API calls, agent changes and CI calls are recorded; a task can be packed into a zip with a signed SHA-256 manifest and verified later.
 - New tables `agent_jobs`, `playbook_drafts`, `endpoint_coverage`, `finding_tickets` and `audit_log` are created automatically. See `docs/automation.md`.
 
+### Exploit server, proof clips, CVE lookup and remote access
+
+- **Agents are told to use the new tools:** workers check `find_playbooks` first, run `cve_lookup` on every product version they identify and test reachable CVEs by behaviour, use `oob_new_url` for blind bugs, `compare_access` across test accounts, `run_login_macro` for expired sessions and `exploit_server` for attacks that need their own page. The planner plans CVE checks, exploit-server attacks, blind tests and access-control tests, and helper subagents can call `cve_lookup`.
+- **AI browser home page** is DuckDuckGo, for new browsers, new tabs and address-bar searches.
+
+- **Exploit server** (`exploit_server` tool, Evidence → Exploit server): agents host attacker pages (CSRF forms, clickjacking frames, postMessage exploits, data sinks) on the callback server under `/x/<id>/`, with every visit logged. When a target has its own exploit server, as training labs do, the tool stores the exploit there, delivers it to the victim and reads the access log. Workers and the copilot are told when to use it.
+- **Proof clips:** every browser tab keeps its last few seconds of frames, using a lighter screencast when nobody is watching. When an exploit opens a dialog, the moments before and after are saved as a GIF beside the proof screenshot. The finding's PoC tab can play it, and submission exports list it as an attachment.
+- **Model failover on by default:** when a model profile runs out of quota or fails, agents move to the next profile, including agents bound to one profile (the Verifier and Curator). A used-up daily allowance now trips the profile at once instead of after several retries.
+- **Playbooks from proven work:** a finding whose PoC reproduced it now gets a playbook draft too. When the finding is proven (a reproduced PoC or a browser proof screenshot), the playbook is approved automatically, so the next run can find it. The `playbook_auto_approve` setting turns this off. Drafts from unproven findings still wait for approval.
+- **CVE lookup** (`cve_lookup` tool, Recon → CVE lookup): CVEs from NVD whose affected range includes a product version, known-exploited first, with public exploit repositories from GitHub. Only the product and version go to NVD, and only CVE ids to GitHub. Exploit code is listed for review, never downloaded or run.
+- **Remote access** (Platform → Remote access): a Cloudflare quick tunnel gives the console a temporary public https address, still behind the ARTEX login. A second tunnel can expose callbacks and the exploit server for remote targets while it runs. It needs `cloudflared` installed and stops when ARTEX stops.
+- **Submission exports** use the agent's PoC script when nobody wrote one by hand, say whether it reproduced the issue, and list the proof screenshots and clips to attach.
+
+### AI browser
+
+- **Operate → AI browser:** your own browser inside ARTEX, with an AI copilot in a sidebar.
+  - Open it any time and it stays open until you close it.
+  - A persistent Chrome profile keeps your sign-ins (the application under test, Google) across restarts.
+  - Tabs, an address bar, back and reload. Click, type, paste and scroll in the page.
+  - Traffic recording is optional. It's on by default; turn it off before signing in to personal accounts.
+- **Copilot:** a new `browserpilot` agent that drives the tab you are looking at. It maps the application, tests inputs, checks framing and headers, reads the recorded requests, and saves PoCs. Its prompt forbids account changes, messages, purchases and typing credentials you didn't provide.
+- **Fixed:** a navigation in one tab, or in a cross-site frame such as a login check, could change another tab's URL. Tabs also show their page title after navigating.
+- **Faster live view:** frames and input share one WebSocket per tab. Frames are painted the moment Chrome renders them (about 25 fps while scrolling, roughly 45 ms from a scroll to the new frame), and clicks no longer queue behind the console's own requests. If the socket can't connect, the page falls back to the old stream. Hover and double-click now reach the page.
+- **Second account:** account B is a separate browser with its own profile and sign-ins. Log in as another user there, and the copilot can repeat an action as that user (`browser account="b"`) to test access control.
+- **DevTools drawer:** the tab's console output and JavaScript errors, its requests with headers and response bodies, and a repeater that resends any request from inside the page, so it carries the tab's cookies.
+- **Element picker:** pick any element on the page to ask the copilot about it. Its selector, type and form go into the message.
+- **Record a flow:** record a login or other click-through. It's saved as a login macro of the page loads and form submissions it made, with passwords replaced by `{{password}}` (the value is never stored), so agents can replay it with `run_login_macro` and a test account.
+- **History:** the copilot keeps every run. Open one from History to read or continue it, or delete it. New runs are named after their first message.
+- **Fixed:**
+  - Scrolling failed with "'deltaX' and 'deltaY' are expected".
+  - Address bar, back and reload no longer wait for the page to finish loading.
+  - Typing followed by Enter could arrive out of order.
+  - Space and Enter in the page could also trigger a stray click.
+  - The copilot no longer sees task-only tools (such as `task_asvs_coverage`), which failed with "no rows" outside a task.
+
+### Live browser
+
+- **Agents drive a real headless Chrome** (`browser` tool) for what curl cannot show: DOM XSS, clickjacking, JavaScript-built pages, multi-step logins.
+  - One browser per task, with shared cookies, and one tab per worker.
+  - Traffic goes through the recording proxy.
+  - Uses the installed Chrome or Edge, through the DevTools protocol (chromedp). No Node or Playwright.
+- **Page snapshots with refs:** visible text, headings, forms and iframes, with a `[n]` ref on each link, button and input. Clicks and typing are real input events.
+- **Dialogs as proof:** `alert`, `confirm` and `prompt` are accepted automatically and reported with their message, along with console output and JS errors. A fired `alert()` is reported as the XSS proof, and `screenshot` saves a PNG for the finding.
+- **Live view** (Evidence → Live browser, and a Browser tab on each task):
+  - The stream is MJPEG, capped at 10 frames a second. Frames are sent only when the page changes and someone is watching.
+  - **Take control** sends clicks, typing, keys, scrolling and navigation to the page, and the agent is told what you did.
+- **Automatic proof screenshots:**
+  - When an exploit makes the agent's browser open a dialog, the page is captured right after it closes. The agent is told the screenshot's URL, to cite in the finding.
+  - The finding's PoC tab lists these screenshots under **Browser proof**.
+- **The finding's PoC tab now shows the agent's work first:**
+  - The script written by the AI PoC writer, with its status, the indicator it checks, the last run's output, and run, copy and download buttons.
+  - The writer's job status, and a button to ask it to rework the script.
+  - The manual exploit draft moved into a collapsed section, open only when a manual draft exists.
+- **The live view follows the tab an agent used last**, unless you picked one yourself.
+- **Fixed, found in a live PortSwigger run:**
+  - The loop guard no longer blocks the browser's observing actions (`snapshot`, `events`, `wait`, `screenshot`), whose results change between calls.
+  - A worker escalated to a model that is out of quota now falls back to its own model instead of failing the run.
+  - `TaskStop` with nothing to stop now says it doesn't end the agent's work. A worker had called it five times trying to finish.
+  - Workers are told that a triggered vulnerability is a finding, not just a fact.
+- **Limits:** idle tabs close after 15 minutes, with at most 4 browsers. The browser never opens the ARTEX app, its proxy or its database, and every browser closes on shutdown.
+
+### Proof and PoC scripts
+
+- **PoC scripts** (Evidence → PoC scripts): a script that reproduces each result, grouped by task and sub-task, with its status (reproduced, did not reproduce, not run) and its run history.
+  - **Written by an AI PoC writer** (`pocsmith`): a few minutes after a finding is recorded, a background job reads the finding, its proof traffic and a template draft, then writes a script, runs it against the target and fixes it, up to four runs. It closes the job as reproduced (only if the last run did), not reproduced, or blocked. If it ends without saving any script, the template draft is saved instead. Start it from the PoC page (**AI: write PoCs for this task**, or the sparkle button on a script), from Background agents, or by asking the main agent (`write_poc`).
+  - **Template drafts** come from the traffic that proved the finding: a standalone Python script that replays the requests and checks the last response for an indicator. The indicator is a value the server leaked (a password, an `/etc/passwd` line) or an injected payload echoed back unencoded. A word the request sent and the page echoes never counts.
+  - **Clickjacking** findings get a framing check (no `X-Frame-Options` or CSP `frame-ancestors`), with `--html` to write an overlay demo page.
+  - **Written by agents:** workers call `save_poc` for the sub-task they proved, and the Verifier can rerun a PoC with `run_poc`.
+  - **Runs** go through the recording proxy, with a 90-second limit; editable on the page.
+- **Proof in the task report**: each finding shows the captured request and response, a screenshot of HTML responses, the independent verification verdict, and its PoC with the last run. A finding without captured traffic is marked unproven.
+- **Fixed:** captured responses were stored compressed (gzip, br, zstd), so the report showed binary instead of the page, screenshots were blank, and nothing in the response could be matched. They are decoded for display and matching.
+- **Fixed:** a PoC written with a markup payload (`?search=<script>…`) didn't match its recorded traffic, and a URL tried many times was matched to the newest attempt instead of the one that leaked the data.
+- **Fixed: a task no longer stays on its fallback model for good.**
+  - A profile switched away from for a quota reason comes back once that has had time to clear: after 2 minutes for Google's bare `RESOURCE_EXHAUSTED` (usually its per-minute limit), after 15 minutes otherwise. The task returns to it and reopens intents parked because every model had run out.
+  - Billing and credit failures still need the operator.
+  - A rate limit that names a retry time ("Please retry in 7s") no longer counts as exhaustion.
+  - Cloudflare's "used up your daily free allocation" now fails over instead of retrying until the run errors.
+- **Workers save a PoC** (`save_poc`) for each sub-task whose outcome they prove.
+- New tables `poc_scripts` and `poc_runs` are created automatically.
+
 ### Engagement tools
 
 - **Target memory** (Recon → Target memory, `remember_target`, `recall_target`): lessons about a host or domain, added to planner and worker instructions of every later task whose assets match (parent domains included).
@@ -122,7 +203,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 - Added per-source rate limiting, a per-instance total limit and a concurrency cap for authentication requests; an account is temporarily locked after consecutive failures reach a threshold, and the lock state is kept across restarts.
 - Added a persistent authentication audit that records successes, failures, lockouts and password changes; credentials and request bodies are not recorded.
 - The admin port of the single binary, the development launch and Compose is now bound to the local machine by default; existing Compose deployments must update their port mapping accordingly.
-- Fixed the built-in update source, which now queries and downloads official releases from mhtsec/ARTEX.
+- Fixed the built-in update source, which now queries and downloads official releases from liyander/A.R.C.A.N.E..
 
 ## [0.3.15] - 2026-10-07
 
@@ -221,7 +302,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 
 ## [0.3.14] - 2026-09-24
 
@@ -247,7 +328,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 
 ## [0.3.13] - 2026-09-19
 
@@ -287,7 +368,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 
 ## [0.3.12] - 2026-09-17
 
@@ -356,7 +437,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 - [@RuoJi6](https://github.com/RuoJi6)
 - [@dingpotian](https://github.com/dingpotian)
 
@@ -412,7 +493,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 - [@RuoJi6](https://github.com/RuoJi6)
 
 ## [0.3.10] - 2026-09-13
@@ -452,7 +533,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 
 ## [0.3.9] - 2026-09-11
 
@@ -548,7 +629,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 - [@RuoJi6](https://github.com/RuoJi6)
 
 ## [0.3.8] - 2026-09-09
@@ -621,7 +702,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 
 ## [0.3.7] - 2026-08-31
 
@@ -683,7 +764,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 - [@neouks](https://github.com/neouks)
 - [@begininvoke](https://github.com/begininvoke)
 
@@ -716,7 +797,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 
 ## [0.3.5] - 2026-08-25
 
@@ -764,7 +845,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 - [@neouks](https://github.com/neouks)
 
 ## [0.3.4] - 2026-08-24
@@ -1003,16 +1084,16 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Contributors
 
-- [@Autumn-27](https://github.com/Autumn-27)
+- [@liyander](https://github.com/liyander)
 - [@neouks](https://github.com/neouks)
 
-[Unreleased]: https://github.com/Autumn-27/ARTEX/compare/v0.3.10...HEAD
-[0.3.10]: https://github.com/Autumn-27/ARTEX/compare/v0.3.9...v0.3.10
-[0.3.9]: https://github.com/Autumn-27/ARTEX/compare/v0.3.8...v0.3.9
-[0.3.8]: https://github.com/Autumn-27/ARTEX/compare/v0.3.7...v0.3.8
-[0.3.7]: https://github.com/Autumn-27/ARTEX/compare/v0.3.6...v0.3.7
-[0.3.6]: https://github.com/Autumn-27/ARTEX/compare/v0.3.5...v0.3.6
-[0.3.5]: https://github.com/Autumn-27/ARTEX/compare/v0.3.4...v0.3.5
-[0.3.4]: https://github.com/Autumn-27/ARTEX/compare/v0.3.3...v0.3.4
-[0.3.3]: https://github.com/Autumn-27/ARTEX/compare/v0.3.2...v0.3.3
-[0.3.2]: https://github.com/Autumn-27/ARTEX/compare/v0.3.1...v0.3.2
+[Unreleased]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.10...HEAD
+[0.3.10]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.9...v0.3.10
+[0.3.9]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.8...v0.3.9
+[0.3.8]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.7...v0.3.8
+[0.3.7]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.6...v0.3.7
+[0.3.6]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.5...v0.3.6
+[0.3.5]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.4...v0.3.5
+[0.3.4]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.3...v0.3.4
+[0.3.3]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.2...v0.3.3
+[0.3.2]: https://github.com/liyander/A.R.C.A.N.E./compare/v0.3.1...v0.3.2

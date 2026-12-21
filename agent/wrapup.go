@@ -3,7 +3,7 @@ package agent
 import (
 	"strings"
 
-	"github.com/Autumn-27/norma/harness"
+	"github.com/liyander/A.R.C.A.N.E/norma/harness"
 )
 
 // Wrap-up prompt (wrap-up / settlement prompt): when an agent is terminated due to [steps exhausted (MaxTurns)] or

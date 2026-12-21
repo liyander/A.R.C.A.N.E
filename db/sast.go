@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Autumn-27/artex/sast"
+	"github.com/liyander/A.R.C.A.N.E/sast"
 )
 
 // SAST finding statuses (sast_findings.status).

@@ -8,15 +8,17 @@ import (
 	"iter"
 	"log"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/llmrec"
-	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/norma/transcript"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/llmrec"
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
+	"github.com/liyander/A.R.C.A.N.E/norma/transcript"
 )
 
 type taskAgentBundle struct {
@@ -90,6 +92,27 @@ func isTaskLLMRuntimeError(err error) bool {
 	return errors.As(err, &target)
 }
 
+// A bare RESOURCE_EXHAUSTED is how Google's OpenAI-compatible endpoint
+// reports both its per-minute limit and a spent daily quota. The per-minute
+// one clears within a minute, so wait and retry the same profile a few times
+// before marking it exhausted and moving the task off it.
+const ambiguousQuotaRetries = 3
+
+var ambiguousQuotaWait = 20 * time.Second // a var so tests can shorten it
+
+var (
+	ambiguousQuotaRe = regexp.MustCompile(`(?i)resource[_ ]exhausted|resource has been exhausted`)
+	explicitQuotaRe  = regexp.MustCompile(`(?i)daily|per[_ -]?day|billing|credit|balance|insufficient_quota|payment`)
+)
+
+func isAmbiguousQuotaError(err error) bool {
+	if err == nil {
+		return false
+	}
+	m := err.Error()
+	return ambiguousQuotaRe.MatchString(m) && !explicitQuotaRe.MatchString(m)
+}
+
 func isTaskLLMChainExhausted(err error) bool {
 	var target *taskLLMError
 	return errors.As(err, &target) && target.chainExhausted
@@ -129,6 +152,7 @@ func (r *taskLLMRuntime) current() (taskLLMSelection, error) {
 	if err != nil {
 		return taskLLMSelection{}, err
 	}
+	r.s.reviveTaskLLMChain(taskNum)
 	pt, err := r.s.m.pg.GetTask(taskNum)
 	if err != nil {
 		return taskLLMSelection{}, err
@@ -158,6 +182,15 @@ func (r *taskLLMRuntime) current() (taskLLMSelection, error) {
 			return sel, fmt.Errorf("LLM profile #%d is missing or invalid", sel.profileID)
 		}
 		sel.provider, sel.retry = prov, cfg.Retry
+		if alt, altCfg, altID, wait, hop := r.s.rateLimitHop(pt.LLMProfileIDs, sel.profileID, cfg); hop {
+			// One call on the next profile while the active one is rate limited. The
+			// chain is not advanced (profileID 0), so the task returns to its first
+			// choice as soon as the window reopens.
+			log.Printf("[task-llm] task %s: profile #%d is rate limited for %s, using profile #%d for this call",
+				r.taskID, sel.profileID, wait.Round(time.Second), altID)
+			sel.profileID = 0
+			sel.provider, sel.retry = alt, altCfg.Retry
+		}
 		return sel, nil
 	}
 	prov, cfg, ok := r.s.globalProvider()
@@ -260,6 +293,7 @@ func (r *taskLLMRuntime) Complete(ctx context.Context, req llm.CompletionRequest
 }
 
 func completeTaskLLM(ctx context.Context, taskID string, req llm.CompletionRequest, hooks taskLLMStreamHooks) (llm.Message, string, llm.Usage, error) {
+	ambiguousWaits := 0
 	for {
 		selection, err := hooks.current()
 		if err != nil {
@@ -295,6 +329,14 @@ func completeTaskLLM(ctx context.Context, taskID string, req llm.CompletionReque
 		if selection.profileID == 0 || !isQuotaExhaustedError(callErr) {
 			return llm.Message{}, "", llm.Usage{}, callErr
 		}
+		if ambiguousWaits < ambiguousQuotaRetries && isAmbiguousQuotaError(callErr) {
+			ambiguousWaits++
+			log.Printf("[task-llm] task %s: bare RESOURCE_EXHAUSTED, waiting %v before retrying the same profile (%d/%d)", taskID, ambiguousQuotaWait, ambiguousWaits, ambiguousQuotaRetries)
+			if sleepCtx(ctx, ambiguousQuotaWait) {
+				return llm.Message{}, "", llm.Usage{}, ctx.Err()
+			}
+			continue
+		}
 		transition, markErr := hooks.exhaust(selection, callErr)
 		if markErr != nil {
 			return llm.Message{}, "", llm.Usage{}, fmt.Errorf("mark profile quota exhausted after %v: %w", callErr, markErr)
@@ -311,6 +353,7 @@ func completeTaskLLM(ctx context.Context, taskID string, req llm.CompletionReque
 
 func streamTaskLLM(ctx context.Context, taskID string, req llm.CompletionRequest, hooks taskLLMStreamHooks) iter.Seq2[llm.StreamEvent, error] {
 	return func(yield func(llm.StreamEvent, error) bool) {
+		ambiguousWaits := 0
 		for {
 			selection, err := hooks.current()
 			if err != nil {
@@ -381,6 +424,15 @@ func streamTaskLLM(ctx context.Context, taskID string, req llm.CompletionRequest
 				}
 				yield(llm.StreamEvent{}, streamErr)
 				return
+			}
+			if !committed && ambiguousWaits < ambiguousQuotaRetries && isAmbiguousQuotaError(streamErr) {
+				ambiguousWaits++
+				log.Printf("[task-llm] task %s: bare RESOURCE_EXHAUSTED, waiting %v before retrying the same profile (%d/%d)", taskID, ambiguousQuotaWait, ambiguousWaits, ambiguousQuotaRetries)
+				if sleepCtx(ctx, ambiguousQuotaWait) {
+					yield(llm.StreamEvent{}, ctx.Err())
+					return
+				}
+				continue
 			}
 			transition, markErr := hooks.exhaust(selection, streamErr)
 			if markErr != nil {
@@ -730,4 +782,100 @@ func (s *Server) emitManualTaskLLMSwitch(t *Task, previousID, nextID *int64) db.
 		Mode: "manual", Reason: "The user manually switched the task LLM", Previous: previous, Next: next,
 	}})
 	return s.engine.emitActivity(t, db.Activity{Worker: "system", Kind: "llm_switch", Summary: summary, Detail: summary, Metadata: metadata})
+}
+
+// rateLimitHopAfter is how long a rate-limit cooldown must still run before a
+// call moves to the next profile instead of waiting it out.
+const rateLimitHopAfter = 5 * time.Second
+
+// rateLimitHop picks a later profile in the task's chain when the active one is
+// in a rate-limit cooldown (a 429 with a retry hint). Only profiles after the
+// active one are candidates: earlier ones were already exhausted.
+func (s *Server) rateLimitHop(chain []int64, active int64, activeCfg agent.Config) (llm.Provider, agent.Config, int64, time.Duration, bool) {
+	wait := llm.CooldownRemaining(activeCfg.Format, activeCfg.BaseURL, activeCfg.APIKey)
+	if wait <= rateLimitHopAfter {
+		return nil, agent.Config{}, 0, 0, false
+	}
+	after := false
+	for _, id := range chain {
+		if id == active {
+			after = true
+			continue
+		}
+		if !after {
+			continue
+		}
+		prov, cfg, ok := s.providerForProfile(id)
+		if !ok {
+			continue
+		}
+		if llm.CooldownRemaining(cfg.Format, cfg.BaseURL, cfg.APIKey) > rateLimitHopAfter {
+			continue
+		}
+		return prov, cfg, id, wait, true
+	}
+	return nil, agent.Config{}, 0, 0, false
+}
+
+// llmReviveAfter is how long a quota-exhausted profile rests before a task may
+// use it again. Billing failures never come back on their own.
+const llmReviveAfter = 15 * time.Minute
+
+// llmReviveAmbiguous is the rest for a bare RESOURCE_EXHAUSTED, which Google
+// also sends for its per-minute limit.
+const llmReviveAmbiguous = 2 * time.Minute
+
+var llmReviveChecked sync.Map // task id → time of the last check
+
+// reviveTaskLLMChain returns a task to an earlier profile in its chain once
+// that profile's quota failure has had time to clear (a per-minute limit that
+// Google reports as RESOURCE_EXHAUSTED, a daily free tier). Checked at most
+// once a minute per task.
+func (s *Server) reviveTaskLLMChain(taskID int64) {
+	now := time.Now()
+	if last, ok := llmReviveChecked.Load(taskID); ok && now.Sub(last.(time.Time)) < time.Minute {
+		return
+	}
+	llmReviveChecked.Store(taskID, now)
+	moved, err := s.m.pg.ReviveTaskLLMProfiles(taskID, llmReviveAfter, llmReviveAmbiguous)
+	if err != nil || moved == 0 {
+		return
+	}
+	id := strconv.FormatInt(taskID, 10)
+	if pt, err := s.m.pg.GetTask(taskID); err == nil && pt != nil {
+		s.syncTaskLLMState(pt)
+	}
+	label := llmAuditProfileLabel(s.llmAuditProfile(moved))
+	log.Printf("[llm-failover] task %s: back on %s after its quota failure rested", id, label)
+	t, ok := s.m.Task(id)
+	if !ok || t == nil {
+		return
+	}
+	s.engine.emitActivity(t, db.Activity{Worker: "system", Kind: "llm_switch",
+		Summary: fmt.Sprintf("Back on %s: its quota failure has had time to clear and was not a billing error", label)})
+	// Intents parked because the whole chain ran out can run again.
+	if pt, err := s.m.pg.GetTask(taskID); err == nil && pt != nil && !db.IsTerminal(pt.Status) {
+		if n, err := t.Store.ReopenIntentsByBlockedReason(db.IntentBlockedLLMQuota); err == nil && n > 0 {
+			log.Printf("[llm-failover] task %s: reopened %d intent(s) blocked on quota", id, n)
+		}
+		t.Notify()
+	}
+}
+
+// reviveLLMChains runs reviveTaskLLMChain for tasks that left the head of
+// their chain or ran out of it: once every profile is exhausted no LLM call
+// is made, so the check in current() alone would never fire again.
+func (s *Server) reviveLLMChains() {
+	for _, t := range s.m.List() {
+		st := t.llmStateSnapshot()
+		if len(st.ProfileIDs) == 0 {
+			continue
+		}
+		if st.ActiveID != nil && *st.ActiveID == st.ProfileIDs[0] {
+			continue
+		}
+		if n, err := parseTaskID(t.ID); err == nil {
+			s.reviveTaskLLMChain(n)
+		}
+	}
 }

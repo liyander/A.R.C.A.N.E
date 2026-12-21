@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
+	"github.com/liyander/A.R.C.A.N.E/agent"
+	"github.com/liyander/A.R.C.A.N.E/db"
+	"github.com/liyander/A.R.C.A.N.E/norma/permission"
+	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
 // jsonResult marshals v to a JSON tool result.
@@ -42,6 +42,8 @@ func (s *Server) hostTools() ([]actool.CoreTool, map[string][]string) {
 	tools = append(tools, s.findingRetestTools()...)
 	tools = append(tools, s.agentPowerTools()...) // test accounts, access comparison, playbooks
 	tools = append(tools, s.huntTools()...)       // callbacks, JS analysis, surface watches
+	tools = append(tools, s.exploitTools()...)    // exploit server: hosted attacker pages, lab exploit servers
+	tools = append(tools, s.cveTools()...)        // CVE lookup for identified product versions
 	tools = append(tools, s.reverseTools()...)    // static reverse engineering
 	tools = append(tools, s.extraTools()...)      // xrefs, diff, deps, decompile, memory, macros, secrets
 	tools = append(tools, s.researchFeatureTools()...)
