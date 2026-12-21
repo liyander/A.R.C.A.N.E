@@ -59,6 +59,10 @@ type reCacheEntry struct {
 	report  *reverse.Report
 	strings []reverse.String
 	used    time.Time
+
+	mu    sync.Mutex // guards the lazily built fields below
+	xrefs *reverse.XrefIndex
+	funcs []reverse.Function
 }
 
 var (
@@ -298,7 +302,7 @@ func (s *Server) toolREDisassemble() actool.CoreTool {
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
-			d, err := reverse.Disassemble(e.data, a.Target, a.Count)
+			d, err := s.reDisasm(e, a.Target, a.Count)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
@@ -308,6 +312,9 @@ func (s *Server) toolREDisassemble() actool.CoreTool {
 				fmt.Fprintf(&b, "%x  %-24s %s", in.Addr, in.Bytes, in.Text)
 				if in.Target != "" && !strings.Contains(in.Text, in.Target) {
 					b.WriteString("    ; " + in.Target)
+				}
+				if in.Comment != "" {
+					b.WriteString("    // " + in.Comment)
 				}
 				b.WriteString("\n")
 				if b.Len() > 60000 {
@@ -547,7 +554,7 @@ func (s *Server) reverseFunctionsAPI(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"functions": fns, "total": total})
+	writeJSON(w, 200, map[string]any{"functions": fns, "total": total, "renames": s.reverseRenames(e)})
 }
 
 func (s *Server) reverseDisasmAPI(w http.ResponseWriter, r *http.Request) {
@@ -556,7 +563,7 @@ func (s *Server) reverseDisasmAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	count, _ := strconv.Atoi(r.URL.Query().Get("count"))
-	d, err := reverse.Disassemble(e.data, r.URL.Query().Get("target"), count)
+	d, err := s.reDisasm(e, r.URL.Query().Get("target"), count)
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return

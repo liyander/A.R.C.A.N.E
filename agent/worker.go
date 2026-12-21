@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Autumn-27/artex/db"
@@ -386,6 +387,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts), IntentID: intent.ID})
 	tools, def, cleanup := AugmentTools(ctx, "worker", base)
 	defer cleanup()
+	hcfg := CurrentHarnessConfig()
 
 	// The intent is the worker's [sole duty, an invariant across the whole run] → together with the start instruction and the raw data of the intent's anchored target assets,
 	// it goes into the system prompt: system is rebuilt on every run and is never compressed away by compaction,
@@ -403,7 +405,9 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	if w.wantConstraints() {
 		sysBody += constraintBlock(ts) // operational constraints (if any) injected into the system prompt; the worker strictly follows them while executing
 	}
-	sysBody += hintBlock(ts) // operator hints (if any): advice, re-read every round
+	sysBody += hintBlock(ts)           // operator hints (if any): advice, re-read every round
+	sysBody += memoryBlock(ts)         // shared target memory from earlier tasks
+	sysBody += recallBlock(ts, intent) // playbooks and earlier findings that match this intent
 	// intent block → intent-anchored asset block → start instruction, appended in order to the tail of system (same appending method as constraintBlock).
 	sysBody += renderIntentTask(intent)
 	if as != nil {
@@ -425,6 +429,21 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		}
 	}
 	sysBody += "\n\nStart executing the intent above: do only it, produce only facts, assets, and findings, and stop when done."
+	if hcfg.Subagents {
+		// Helpers get a fresh context for noisy sub-jobs and report back only a summary.
+		parentTools := tools
+		tools = append(tools, delegateTool(delegateConfig{
+			prov:     w.prov,
+			parent:   func() []actool.CoreTool { return parentTools },
+			hooks:    hooks,
+			runDir:   runDir,
+			bashEnv:  proxyEnv(w.proxyAddr, w.proxyCACert),
+			maxTurns: hcfg.SubagentMaxTurns,
+			maxToks:  w.maxTokens(),
+			seq:      &atomic.Int64{},
+		}))
+		sysBody += "\n\nYou can hand noisy, self-contained sub-jobs (fuzzing one parameter, reading a large file, trying a list of bypasses) to a helper with the delegate tool; it returns only its report, which keeps your context clear. Record findings yourself from its report."
+	}
 	system, boundary := deferredSystem(sysBody, def)
 	// The task-level deadline (injected via ctx) clamps this run's wall-clock budget + determines the wrap-up text (see taskclock.go).
 	tc := taskClockFrom(ctx)
@@ -515,6 +534,10 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		if len(s.Messages()) > 0 && message == "" {
 			seedUnlockFromHistory(s.Messages(), def.UnlockSkill)
 			input = "Continue executing."
+			// A resumed intent already failed to finish once: give it the stronger model.
+			if hcfg.EscalateOnRerun && hcfg.EscalateProfile > 0 {
+				EscalationFrom(ctx).Trigger("intent resumed after an earlier run")
+			}
 		} else if len(s.Messages()) > 0 {
 			seedUnlockFromHistory(s.Messages(), def.UnlockSkill)
 		}

@@ -43,7 +43,9 @@ func (s *Server) hostTools() ([]actool.CoreTool, map[string][]string) {
 	tools = append(tools, s.agentPowerTools()...) // test accounts, access comparison, playbooks
 	tools = append(tools, s.huntTools()...)       // callbacks, JS analysis, surface watches
 	tools = append(tools, s.reverseTools()...)    // static reverse engineering
+	tools = append(tools, s.extraTools()...)      // xrefs, diff, deps, decompile, memory, macros, secrets
 	tools = append(tools, s.researchFeatureTools()...)
+	tools = append(tools, s.automationTools()...) // background agents, coverage, spec import, race, tickets, audit, harness control
 	tools = append(tools, s.platformTools()...) // platform operation tools (create/modify skills/tools/MCP, for Auto)
 	custom, err := s.customTools()
 	if err != nil {

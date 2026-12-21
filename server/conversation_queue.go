@@ -38,6 +38,7 @@ func (s *Server) enqueueLocked(convID int64, text, agentMsg string, atts []chatA
 	s.convQSeq++
 	item := &queuedMessage{ID: s.convQSeq, Text: text, Agent: agentMsg, Attachments: atts, Created: time.Now()}
 	s.convQueue[convID] = append(s.convQueue[convID], item)
+	s.persistQueueLocked(convID)
 	return item, len(s.convQueue[convID]), nil
 }
 
@@ -49,10 +50,11 @@ func (s *Server) dequeueLocked(convID int64) *queuedMessage {
 	}
 	item := q[0]
 	if len(q) == 1 {
-		delete(s.convQueue, convID)
+		s.dropQueueLocked(convID)
 	} else {
 		s.convQueue[convID] = q[1:]
 	}
+	s.persistQueueLocked(convID)
 	return item
 }
 
@@ -79,7 +81,7 @@ func (s *Server) startQueued(convID int64, item *queuedMessage) {
 		}
 		s.chatMu.Lock()
 		delete(s.chatBusy, busyKey)
-		delete(s.convQueue, convID)
+		s.dropQueueLocked(convID)
 		s.chatMu.Unlock()
 		return
 	}
@@ -120,10 +122,11 @@ func (s *Server) pgDeleteQueuedMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(q) == 0 {
-		delete(s.convQueue, c.ID)
+		s.dropQueueLocked(c.ID)
 	} else {
 		s.convQueue[c.ID] = q
 	}
+	s.persistQueueLocked(c.ID)
 	s.chatMu.Unlock()
 	if !found {
 		writeErr(w, 404, "queued message not found (it may have started already)")
@@ -140,7 +143,7 @@ func (s *Server) pgClearQueue(w http.ResponseWriter, r *http.Request) {
 	}
 	s.chatMu.Lock()
 	n := len(s.convQueue[c.ID])
-	delete(s.convQueue, c.ID)
+	s.dropQueueLocked(c.ID)
 	s.chatMu.Unlock()
 	writeJSON(w, 200, map[string]any{"cleared": n})
 }

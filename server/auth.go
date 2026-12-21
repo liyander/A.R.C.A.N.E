@@ -181,6 +181,10 @@ func (s *Server) requireAuth(h http.Handler) http.Handler {
 			h.ServeHTTP(w, r)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/api/ci/") { // CI token auth (ciAuth), not a session
+			h.ServeHTTP(w, r)
+			return
+		}
 		hash, status := s.authenticatedHash(w, r)
 		if status != 0 {
 			if r.URL.Path == "/api/auth/change-password" {

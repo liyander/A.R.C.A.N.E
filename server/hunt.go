@@ -69,7 +69,11 @@ func (s *Server) seedHuntTools() {
 func (s *Server) startHunt(ctx context.Context) {
 	s.seedHuntTools()
 	s.seedReverseTools()
+	s.seedExtraTools()
+	s.seedAutomation()
 	s.seedReverserDefaults() // after every tool is seeded: bind them to the Reverse Engineer once
+	go s.runAutomation(ctx)
+	go s.runTicketSync(ctx)
 	go s.runOOBServer(ctx)
 	go s.runSurfaceWatcher(ctx)
 	go s.runApprovalAlerts(ctx)

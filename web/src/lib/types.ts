@@ -654,6 +654,7 @@ export type ActivityKind =
   | "usage" // live cumulative token usage (per model turn); not rendered
   | "llm_switch" // automatic/manual task-level LLM switch
   | "llm_failover" // task-level provider switch / chain exhaustion audit event
+  | "harness" // agent-harness intervention (loop guard, stop gate, escalation, rule)
   | "intercept_request"; // user-approval request from the intercept layer
 
 // ChatAttachment is an uploaded file: path is relative to the conversation/task working directory (the agent's CWD).

@@ -16,6 +16,8 @@ import { CHAT_SEND_MODE_OPTIONS, type ChatSendMode, setChatSendMode, useChatSend
 import type { Settings } from "@/lib/types";
 
 import { AppearanceCard } from "./_components/appearance-card";
+import { CITokensCard } from "./_components/ci-tokens-card";
+import { TicketsCard } from "./_components/tickets-card";
 import { UpdateCard } from "./_components/update-card";
 
 export default function SystemSettingsPage() {
@@ -269,6 +271,8 @@ export default function SystemSettingsPage() {
       <div className="columns-1 gap-4 md:gap-6 lg:columns-2">
         <AppearanceCard className="mb-4 break-inside-avoid md:mb-6" />
         <UpdateCard />
+        <CITokensCard className="mb-4 break-inside-avoid md:mb-6" />
+        <TicketsCard className="mb-4 break-inside-avoid md:mb-6" />
 
         <Card className="mb-4 break-inside-avoid md:mb-6">
           <CardHeader>

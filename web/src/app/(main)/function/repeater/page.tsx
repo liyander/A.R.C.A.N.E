@@ -2,15 +2,16 @@
 
 import * as React from "react";
 
-import { GitCompareIcon, SendIcon, Trash2Icon } from "lucide-react";
+import { GitCompareIcon, SendIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { api, type RepeaterEntry } from "@/lib/api";
+import { api, type RaceResult, type RepeaterEntry } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const SAMPLE = `GET /api/me HTTP/1.1
@@ -116,6 +117,9 @@ export default function RepeaterPage() {
   const [history, setHistory] = React.useState<RepeaterEntry[]>([]);
   const [current, setCurrent] = React.useState<RepeaterEntry | null>(null);
   const [compareTo, setCompareTo] = React.useState<RepeaterEntry | null>(null);
+  const [raceCount, setRaceCount] = React.useState(10);
+  const [racing, setRacing] = React.useState(false);
+  const [race, setRace] = React.useState<RaceResult | null>(null);
   const uid = React.useId();
 
   const load = React.useCallback(async () => {
@@ -161,6 +165,30 @@ export default function RepeaterPage() {
       toast.error((err as Error).message);
     } finally {
       setSending(false);
+    }
+  }
+
+  async function sendRace() {
+    if (parsed.error) {
+      toast.error(parsed.error);
+      return;
+    }
+    setRacing(true);
+    try {
+      setRace(
+        await api.race({
+          method: parsed.method,
+          url: parsed.url,
+          headers: parsed.headers,
+          body: parsed.body,
+          count: raceCount,
+          via_proxy: viaProxy,
+        }),
+      );
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setRacing(false);
     }
   }
 
@@ -294,6 +322,57 @@ export default function RepeaterPage() {
           )}
         </section>
       </div>
+
+      <section aria-label="Race" className="min-w-0 rounded-lg border bg-card">
+        <div className="flex flex-wrap items-center gap-3 border-b px-4 py-2.5">
+          <h2 className="text-sm font-semibold">Race</h2>
+          <p className="text-xs text-muted-foreground">
+            Send many copies of the request above at the same instant, for one-time actions such as coupons, transfers,
+            votes or invites.
+          </p>
+          <div className="ml-auto flex items-center gap-2">
+            <Label htmlFor={`${uid}-race`} className="text-xs font-normal">
+              Copies
+            </Label>
+            <Input
+              id={`${uid}-race`}
+              type="number"
+              min={2}
+              max={50}
+              value={raceCount}
+              onChange={(e) => setRaceCount(Math.max(2, Math.min(50, Number(e.target.value) || 2)))}
+              className="h-8 w-20"
+            />
+            <Button size="sm" variant="outline" onClick={() => void sendRace()} disabled={racing}>
+              <ZapIcon aria-hidden="true" />
+              {racing ? "Sending…" : `Send ${raceCount} at once`}
+            </Button>
+          </div>
+        </div>
+        {race && (
+          <div className="grid gap-2 p-4 text-sm">
+            <p className="text-muted-foreground text-xs">
+              {race.sent} sent within {race.spread_ms} ms · {race.distinct} different responses. {race.explanation}
+            </p>
+            <div className="divide-y rounded-md border">
+              {race.groups.map((g) => (
+                <div key={`${g.status}-${g.hash}-${g.error ?? ""}`} className="flex flex-wrap items-start gap-3 px-3 py-2">
+                  <span className="num w-10 font-semibold">×{g.count}</span>
+                  {g.error ? (
+                    <Badge className="bg-destructive/15 text-destructive">error</Badge>
+                  ) : (
+                    <Badge className={cn("num", statusTone(g.status))}>{g.status}</Badge>
+                  )}
+                  <span className="num text-xs text-muted-foreground">{g.error ? "" : `${g.length} bytes`}</span>
+                  <code className="min-w-0 flex-1 truncate text-xs" title={g.error || g.sample}>
+                    {g.error || g.sample}
+                  </code>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
 
       <section aria-label="History" className="min-w-0 rounded-lg border bg-card">
         <div className="flex items-center gap-2 border-b px-4 py-2.5">

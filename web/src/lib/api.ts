@@ -495,12 +495,16 @@ export const api = {
   // exportFindings triggers a findings export and downloads the file. scope=selected passes ids (finding_id list);
   // scope=filtered passes the current filters (reusing FindingQuery's filter fields); scope=all ignores filters.
   exportFindings: async (opts: {
-    format: "md-single" | "md-zip" | "csv" | "json";
+    format: "md-single" | "md-zip" | "csv" | "json" | "client-html" | "client-md";
     scope: "filtered" | "all" | "selected";
     filters?: Omit<FindingQuery, "page" | "pageSize">;
     ids?: string[];
+    report?: { title?: string; client?: string; author?: string };
+    // client-html: the report opens in this (already opened) window for printing.
+    target?: Window | null;
   }) => {
     const p = new URLSearchParams({ format: opts.format, scope: opts.scope });
+    for (const [k, v] of Object.entries(opts.report ?? {})) if (v) p.set(k, v);
     if (opts.scope === "selected") {
       p.set("ids", (opts.ids ?? []).join(","));
     } else if (opts.scope === "filtered" && opts.filters) {
@@ -512,6 +516,10 @@ export const api = {
     });
     if (!r.ok) throw new Error(`export: ${r.status}`);
     const blob = await r.blob();
+    if (opts.format === "client-html" && opts.target) {
+      opts.target.location.href = URL.createObjectURL(blob);
+      return;
+    }
     // Prefer the filename from the backend's Content-Disposition, else use the default name.
     const disp = r.headers.get("Content-Disposition") ?? "";
     const m = disp.match(/filename="?([^"]+)"?/);
@@ -1437,7 +1445,7 @@ export const api = {
       `/reverse/strings?path=${encodeURIComponent(path)}&q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&offset=${offset}&limit=${limit}`,
     ).then((r) => ({ ...r, strings: arr(r.strings) })),
   reverseFunctions: (path: string, q: string) =>
-    get<{ functions: ReverseFunction[]; total: number }>(
+    get<{ functions: ReverseFunction[]; total: number; renames?: Record<string, string> }>(
       `/reverse/functions?path=${encodeURIComponent(path)}&q=${encodeURIComponent(q)}`,
     ).then((r) => ({ ...r, functions: arr(r.functions) })),
   reverseDisasm: (path: string, target: string, count = 0) =>
@@ -1449,6 +1457,181 @@ export const api = {
       `/reverse/hex?path=${encodeURIComponent(path)}&offset=${offset}&length=${length}`,
     ),
   reverseExtract: (path: string, member: string) => post<{ path: string }>("/reverse/extract", { path, member }),
+  reverseXrefs: (path: string, target: string, limit = 300) =>
+    get<ReverseXrefs>(
+      `/reverse/xrefs?path=${encodeURIComponent(path)}&target=${encodeURIComponent(target)}&limit=${limit}`,
+    ).then((r) => ({ ...r, refs: arr(r.refs), callers: arr(r.callers) })),
+  reverseDiff: (path: string, other: string) =>
+    get<ReverseDiff>(`/reverse/diff?path=${encodeURIComponent(path)}&other=${encodeURIComponent(other)}`).then((r) => ({
+      ...r,
+      changes: arr(r.changes),
+    })),
+  reverseDependencies: (path: string, check: boolean) =>
+    get<ReverseDeps>(`/reverse/dependencies?path=${encodeURIComponent(path)}${check ? "&check=1" : ""}`).then((r) => ({
+      ...r,
+      dependencies: arr(r.dependencies),
+      vulnerable: arr(r.vulnerable),
+    })),
+  reverseSurface: (path: string) => get<ReverseSurface>(`/reverse/surface?path=${encodeURIComponent(path)}`),
+  reverseSurfacePush: (path: string, taskId: string, modes: ("hint" | "assets")[]) =>
+    post<{ hint_id?: number; assets_added?: number; errors?: string[] }>("/reverse/surface/push", {
+      path,
+      task_id: taskId,
+      modes,
+    }),
+  reverseAnnotations: (path: string) =>
+    get<{ annotations: ReverseAnnotation[]; sha256: string }>(
+      `/reverse/annotations?path=${encodeURIComponent(path)}`,
+    ).then((r) => ({ ...r, annotations: arr(r.annotations) })),
+  reverseAnnotate: (path: string, address: string, kind: ReverseAnnotation["kind"], text: string) =>
+    post<{ ok: boolean; addr: number }>("/reverse/annotations", { path, address, kind, text }),
+  reverseSettings: () => get<ReverseSettings>("/reverse/settings"),
+  setReverseSettings: (body: Partial<Pick<ReverseSettings, "osv_enabled" | "jadx_path" | "ghidra_path">>) =>
+    put<ReverseSettings>("/reverse/settings", body),
+  reverseDecompile: (path: string, opts: { name?: string; q?: string } = {}) =>
+    get<ReverseDecompile>(
+      `/reverse/decompile?path=${encodeURIComponent(path)}&name=${encodeURIComponent(opts.name ?? "")}&q=${encodeURIComponent(opts.q ?? "")}`,
+    ),
+  reverseDecompileStart: (path: string) => post<ReverseDecompile>("/reverse/decompile", { path }),
+  // Shared target memory
+  targetMemory: (scope = "") =>
+    get<{ memory: TargetMemory[] }>(`/target-memory?scope=${encodeURIComponent(scope)}`).then((r) => arr(r.memory)),
+  addTargetMemory: (scope: string, kind: string, note: string) =>
+    post<TargetMemory>("/target-memory", { scope, kind, note }),
+  deleteTargetMemory: (id: number) => del<{ ok: boolean }>(`/target-memory/${id}`),
+  // Traffic secrets
+  trafficSecrets: (host: string, limit = 500) =>
+    get<{ scanned: number; secrets: TrafficSecret[] }>(
+      `/traffic/secrets?host=${encodeURIComponent(host)}&limit=${limit}`,
+    ).then((r) => ({ ...r, secrets: arr(r.secrets) })),
+  // Login macros
+  loginMacros: () => get<{ macros: LoginMacro[] }>("/login-macros").then((r) => arr(r.macros)),
+  saveLoginMacro: (body: {
+    id?: number;
+    name: string;
+    scope?: string;
+    notes?: string;
+    steps?: LoginMacroStep[];
+    traffic_ids?: string[];
+    username?: string;
+    password?: string;
+  }) => (body.id ? put<LoginMacro>("/login-macros", body) : post<LoginMacro>("/login-macros", body)),
+  deleteLoginMacro: (id: number) => del<{ ok: boolean }>(`/login-macros/${id}`),
+  runLoginMacro: (id: number, username: string, password: string) =>
+    post<LoginMacroRun>(`/login-macros/${id}/run`, { username, password }),
+  // Agent harness
+  harnessConfig: () => get<{ config: HarnessConfig; defaults: HarnessConfig }>("/harness/config"),
+  setHarnessConfig: (c: Partial<HarnessConfig>) =>
+    put<{ config: HarnessConfig; defaults: HarnessConfig }>("/harness/config", c),
+  hookRules: () => get<{ rules: HookRule[] }>("/harness/rules").then((r) => arr(r.rules)),
+  saveHookRule: (r: Partial<HookRule>) =>
+    r.id ? put<HookRule>("/harness/rules", r) : post<HookRule>("/harness/rules", r),
+  deleteHookRule: (id: number) => del<{ ok: boolean }>(`/harness/rules/${id}`),
+  harnessEvents: (task?: string | number, limit = 200) =>
+    get<{ events: HarnessEvent[] }>(`/harness/events?limit=${limit}${task ? `&task=${task}` : ""}`).then((r) =>
+      arr(r.events),
+    ),
+  harnessRecall: (text: string) =>
+    get<{ terms: string[]; items: RecallItem[] }>(`/harness/recall?text=${encodeURIComponent(text)}`),
+  evalCases: () => get<{ cases: EvalCase[] }>("/evals/cases").then((r) => arr(r.cases)),
+  saveEvalCase: (c: Partial<EvalCase>) => (c.id ? put<EvalCase>("/evals/cases", c) : post<EvalCase>("/evals/cases", c)),
+  deleteEvalCase: (id: number) => del<{ ok: boolean }>(`/evals/cases/${id}`),
+  launchEvalCase: (id: number, label: string, profileId?: number) =>
+    post<{ run: { id: number }; task_id: number }>(`/evals/cases/${id}/launch`, { label, profile_id: profileId ?? 0 }),
+  evalRuns: (caseId?: number) =>
+    get<{ runs: EvalRunScore[] }>(`/evals/runs${caseId ? `?case=${caseId}` : ""}`).then((r) => arr(r.runs)),
+  deleteEvalRun: (id: number) => del<{ ok: boolean }>(`/evals/runs/${id}`),
+  // Background agents
+  agentJobs: (kind?: string, subjectId?: number, limit = 100) =>
+    get<{ jobs: AgentJob[]; running: number }>(
+      `/agent-jobs?limit=${limit}${kind ? `&kind=${kind}` : ""}${subjectId ? `&subject_id=${subjectId}` : ""}`,
+    ),
+  startAgentJob: (kind: AgentJobKind, subjectId: number) =>
+    post<{ job: AgentJob }>("/agent-jobs", { kind, subject_id: subjectId }),
+  latestVerifications: (ids: (string | number)[]) =>
+    ids.length
+      ? get<{ verifications: Record<string, AgentJob> }>(`/agent-jobs/verifications?ids=${ids.join(",")}`).then(
+          (r) => r.verifications ?? {},
+        )
+      : Promise.resolve({} as Record<string, AgentJob>),
+  playbookDrafts: () => get<{ drafts: PlaybookDraft[] }>("/playbook-drafts").then((r) => arr(r.drafts)),
+  approvePlaybookDraft: (id: number, edits?: { title?: string; steps?: string }) =>
+    post<{ playbook: { id: number } }>(`/playbook-drafts/${id}/approve`, edits ?? {}),
+  deletePlaybookDraft: (id: number) => del<{ ok: boolean }>(`/playbook-drafts/${id}`),
+  // API spec import and coverage
+  importApiSpec: (
+    taskId: string | number,
+    body: { content?: string; source?: string; base_url?: string; dry_run?: boolean },
+  ) => post<{ result: SpecResult; imported: number }>(`/tasks/${taskId}/api-spec`, body),
+  coverageMap: (taskId: string | number) =>
+    get<{ endpoints: EndpointCoverage[]; other: CoverageEntry[] }>(`/tasks/${taskId}/coverage-map`).then((r) => ({
+      endpoints: arr(r.endpoints),
+      other: arr(r.other),
+    })),
+  // Race tester
+  race: (body: { method: string; url: string; headers: string; body: string; count: number; via_proxy: boolean }) =>
+    post<RaceResult>("/repeater/race", body),
+  // Reverse engineering: Frida and crypto
+  reverseFrida: (body: {
+    path: string;
+    suggest?: boolean;
+    classes?: { name: string; methods?: string[] }[];
+    natives?: string[];
+    ssl_bypass?: boolean;
+    root_bypass?: boolean;
+    trace_crypto?: boolean;
+  }) => post<FridaResult>("/reverse/frida", body),
+  reverseCrypto: (path: string) => get<CryptoScan>(`/reverse/crypto?path=${encodeURIComponent(path)}`),
+  // Issue trackers
+  ticketConfig: () => get<TicketConfig>("/tickets/config"),
+  saveTicketConfig: (c: TicketConfigInput) => put<TicketConfig>("/tickets/config", c),
+  syncTickets: () => post<{ checked: number; newly_closed: number; problems: string[] }>("/tickets/sync", {}),
+  findingTickets: (findingId: string | number) =>
+    get<{ tickets: FindingTicket[] }>(`/findings/${findingId}/tickets`).then((r) => arr(r.tickets)),
+  createFindingTicket: (findingId: string | number, system: "github" | "jira") =>
+    post<FindingTicket>(`/findings/${findingId}/tickets`, { system }),
+  // Audit log and evidence bundles
+  auditLog: (q: { kind?: string; q?: string; before?: number; limit?: number }) => {
+    const p = new URLSearchParams();
+    if (q.kind) p.set("kind", q.kind);
+    if (q.q) p.set("q", q.q);
+    if (q.before) p.set("before", String(q.before));
+    p.set("limit", String(q.limit ?? 200));
+    return get<{ entries: AuditEntry[] }>(`/audit-log?${p}`).then((r) => arr(r.entries));
+  },
+  evidenceBundles: () => get<{ bundles: EvidenceBundle[] }>("/evidence/bundles").then((r) => arr(r.bundles)),
+  buildEvidenceBundle: (taskId: string | number) => post<EvidenceBundle>(`/tasks/${taskId}/evidence-bundle`, {}),
+  deleteEvidenceBundle: (name: string) => del<{ ok: boolean }>(`/evidence/bundles/${encodeURIComponent(name)}`),
+  downloadEvidenceBundle: async (name: string) => {
+    const token = getToken();
+    const r = await fetch(`/api/evidence/bundles/${encodeURIComponent(name)}`, {
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+    if (!r.ok) throw new Error(`Download failed: ${r.status}`);
+    const objUrl = URL.createObjectURL(await r.blob());
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objUrl);
+  },
+  verifyEvidenceBundle: async (file: File) => {
+    const token = getToken();
+    const r = await fetch("/api/evidence/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/zip", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: file,
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((body as { error?: string }).error || `Verify failed: ${r.status}`);
+    return body as BundleVerification;
+  },
+  // CI tokens
+  ciTokens: () => get<{ tokens: CIToken[] }>("/settings/ci-tokens").then((r) => arr(r.tokens)),
+  createCIToken: (name: string) => post<{ token: string; info: CIToken }>("/settings/ci-tokens", { name }),
+  deleteCIToken: (id: number) => del<{ ok: boolean }>(`/settings/ci-tokens/${id}`),
   findingSubmission: (id: string, platform: string) =>
     get<FindingSubmission>(
       `/exploration/findings/${encodeURIComponent(id)}/submission?platform=${encodeURIComponent(platform)}`,
@@ -1733,6 +1916,7 @@ export interface ReverseInstruction {
   text: string;
   kind?: string;
   target?: string;
+  comment?: string;
 }
 
 export interface ReverseDisassembly {
@@ -1749,4 +1933,413 @@ export interface QueuedMessage {
   text: string;
   attachments?: ChatAttachment[];
   created_at: string;
+}
+
+export interface ReverseXref {
+  from: number;
+  to: number;
+  kind: "call" | "jump" | "data";
+  function?: string;
+  via?: number;
+}
+export interface ReverseXrefs {
+  target: string;
+  address: number;
+  size?: number;
+  refs: ReverseXref[];
+  total: number;
+  callers: string[];
+  pointers?: number[];
+}
+export interface ReverseFuncChange {
+  name: string;
+  status: "added" | "removed" | "changed";
+  addr_a?: number;
+  addr_b?: number;
+  size_a?: number;
+  size_b?: number;
+  similarity?: number;
+}
+export interface ReverseDiff {
+  arch_a: string;
+  arch_b: string;
+  funcs_a: number;
+  funcs_b: number;
+  same: number;
+  changed: number;
+  added: number;
+  removed: number;
+  changes: ReverseFuncChange[];
+  truncated: boolean;
+  note?: string;
+}
+export interface ReverseDependency {
+  ecosystem: string;
+  name: string;
+  version: string;
+  source?: string;
+}
+export interface ReverseVuln {
+  id: string;
+  aliases?: string[];
+  summary?: string;
+  severity?: string;
+  fixed?: string;
+  url: string;
+}
+export interface ReverseDeps {
+  dependencies: ReverseDependency[];
+  osv_enabled: boolean;
+  note?: string;
+  vulnerable?: (ReverseDependency & { vulns: ReverseVuln[] })[];
+  vuln_count?: number;
+}
+export interface ReverseSurface {
+  urls: string[] | null;
+  hosts: string[] | null;
+  api_paths: string[] | null;
+  deep_links: string[] | null;
+  exported_components: string[] | null;
+}
+export interface ReverseAnnotation {
+  id: number;
+  addr: number;
+  kind: "rename" | "comment" | "bookmark";
+  text: string;
+  author: string;
+  updated_at: string;
+  function?: string;
+}
+export interface ReverseDecompiler {
+  name: string;
+  available: boolean;
+  path?: string;
+  formats: string[];
+  hint?: string;
+}
+export interface ReverseSettings {
+  osv_enabled: boolean;
+  jadx_path: string;
+  ghidra_path: string;
+  tools: Record<string, ReverseDecompiler>;
+}
+export interface ReverseDecompile {
+  tool: string;
+  tools: Record<string, ReverseDecompiler>;
+  note?: string;
+  job?: {
+    tool: string;
+    status: "running" | "done" | "failed";
+    started: string;
+    finished?: string;
+    error?: string;
+    log?: string[];
+  };
+  entries?: { name: string; file: string; addr?: string }[];
+  total?: number;
+  name?: string;
+  source?: string;
+}
+export interface TargetMemory {
+  id: number;
+  scope: string;
+  kind: string;
+  note: string;
+  task_id?: number;
+  created_by: string;
+  created_at: string;
+}
+export interface TrafficSecret {
+  exchange_id: string;
+  url: string;
+  host: string;
+  where: "request" | "response";
+  kind: string;
+  masked: string;
+  count: number;
+}
+export interface LoginMacroStep {
+  method: string;
+  url: string;
+  headers?: Record<string, string>;
+  body?: string;
+  extract?: { name: string; from: "header" | "json" | "regex"; key: string }[];
+}
+export interface LoginMacro {
+  id: number;
+  name: string;
+  scope: string;
+  steps: LoginMacroStep[];
+  notes: string;
+  last_run_at?: string;
+  last_status: string;
+  created_at: string;
+  updated_at: string;
+}
+export interface LoginMacroRun {
+  ok: boolean;
+  steps: { method: string; url: string; status: number }[];
+  cookies: string[];
+  captured: string[];
+  error?: string;
+}
+export interface CIToken {
+  id: number;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at?: string;
+}
+
+export interface HarnessConfig {
+  loop_guard: boolean;
+  loop_repeat: number;
+  stuck_errors: number;
+  stop_gate: boolean;
+  subagents: boolean;
+  subagent_max_turns: number;
+  recall: boolean;
+  escalate_profile: number;
+  escalate_on_stuck: boolean;
+  escalate_on_rerun: boolean;
+  auto_verify: boolean;
+  verify_severity: "critical" | "high" | "medium" | "low";
+  auto_lessons: boolean;
+  auto_playbooks: boolean;
+  max_background_jobs: number;
+}
+
+export interface HookRule {
+  id: number;
+  name: string;
+  enabled: boolean;
+  tool_pattern: string;
+  input_pattern: string;
+  action: "block" | "warn";
+  message: string;
+  task_id?: number | null;
+  hits: number;
+  created_at: string;
+}
+
+export interface HarnessEvent {
+  id: number;
+  task_id?: number;
+  intent_id?: number;
+  kind: string;
+  tool?: string;
+  detail: string;
+  created_at: string;
+}
+
+export interface EvalExpectation {
+  label: string;
+  keywords: string[];
+}
+
+export interface EvalCase {
+  id: number;
+  name: string;
+  targets: string[];
+  goal: string;
+  expected: EvalExpectation[];
+  timeout_minutes: number;
+  created_at: string;
+}
+
+export interface EvalFinding {
+  id: number;
+  name: string;
+  class: string;
+  severity: string;
+  status: string;
+}
+
+export interface EvalRunScore {
+  id: number;
+  case_id: number;
+  task_id?: number;
+  label: string;
+  config: { profile?: string; profile_id?: number; harness?: HarnessConfig };
+  created_at: string;
+  case_name: string;
+  status: string;
+  duration_sec: number;
+  tokens: number;
+  findings: number;
+  expected: number;
+  matched: { label: string; findings: number[] }[];
+  matched_n: number;
+  extra: EvalFinding[];
+  false_positives: number;
+  events: Record<string, number>;
+}
+
+export interface RecallItem {
+  kind: "playbook" | "finding";
+  id: number;
+  title: string;
+  class: string;
+  text: string;
+  task_id?: number;
+  score: number;
+}
+
+export type AgentJobKind = "verify" | "lessons" | "playbook";
+
+export interface AgentJob {
+  id: number;
+  kind: AgentJobKind;
+  subject_id: number;
+  conversation_id?: number;
+  status: "running" | "done" | "failed";
+  verdict: string;
+  summary: string;
+  detail?: string;
+  error?: string;
+  created_by: string;
+  created_at: string;
+  finished_at?: string;
+}
+
+export interface PlaybookDraft {
+  id: number;
+  finding_id?: number;
+  task_id?: number;
+  title: string;
+  vulnclass: string;
+  tags: string[];
+  when_to_use: string;
+  steps: string;
+  created_by: string;
+  created_at: string;
+}
+
+export interface SpecParam {
+  location: string;
+  name: string;
+  value?: string;
+  type?: string;
+}
+
+export interface SpecResult {
+  format: string;
+  title?: string;
+  endpoints: { method: string; url: string; params: SpecParam[]; summary?: string }[];
+  warnings?: string[];
+}
+
+export interface CoverageEntry {
+  id: number;
+  task_id: number;
+  method: string;
+  url: string;
+  vuln_class: string;
+  status: "tried" | "vulnerable" | "not_vulnerable" | "blocked";
+  note: string;
+  worker: string;
+  updated_at: string;
+}
+
+export interface EndpointCoverage {
+  id: number;
+  method: string;
+  url: string;
+  params: number;
+  param_names?: string[];
+  tested: Record<string, CoverageEntry["status"]>;
+  suggested: string[];
+  untested: string[];
+}
+
+export interface RaceResult {
+  sent: number;
+  spread_ms: number;
+  distinct: number;
+  explanation: string;
+  groups: { status: number; length: number; hash: string; count: number; sample: string; error?: string }[];
+  responses: { index: number; status: number; length: number; hash: string; duration_ms: number; error?: string }[];
+}
+
+export interface FridaResult {
+  format: string;
+  package: string;
+  script: string;
+  skipped?: string[];
+  app_classes?: number;
+  suggested_classes?: { class: string; reason: string }[];
+  exports?: string[];
+}
+
+export interface CryptoIssue {
+  rule: string;
+  severity: "high" | "medium" | "low" | "info";
+  title: string;
+  file?: string;
+  line?: number;
+  snippet: string;
+  advice: string;
+}
+
+export interface CryptoScan {
+  source: string;
+  files_scanned: number;
+  issues: CryptoIssue[];
+  hint?: string;
+}
+
+export interface TicketConfig {
+  github: { repo: string; labels: string[]; api: string; token_set: boolean; ready: boolean };
+  jira: { base_url: string; email: string; project: string; issue_type: string; token_set: boolean; ready: boolean };
+  auto_sync: boolean;
+  retest_on_close: boolean;
+}
+
+export interface TicketConfigInput {
+  github: { repo: string; labels: string[]; api: string; token?: string };
+  jira: { base_url: string; email: string; project: string; issue_type: string; token?: string };
+  auto_sync: boolean;
+  retest_on_close: boolean;
+}
+
+export interface FindingTicket {
+  finding_id: number;
+  system: "github" | "jira";
+  key: string;
+  url: string;
+  status: string;
+  closed: boolean;
+  synced_at: string;
+  created_at: string;
+}
+
+export interface AuditEntry {
+  id: number;
+  actor: string;
+  kind: "api" | "agent" | "ci" | "system";
+  action: string;
+  target: string;
+  status: number;
+  detail: string;
+  ip: string;
+  created_at: string;
+}
+
+export interface EvidenceBundle {
+  name: string;
+  task_id: number;
+  size: number;
+  sha256?: string;
+  created_at: string;
+}
+
+export interface BundleVerification {
+  valid: boolean;
+  signature_ok: boolean;
+  problems: string[];
+  task_id: number;
+  task_name: string;
+  generated_at: string;
+  generated_by: string;
+  files: number;
 }

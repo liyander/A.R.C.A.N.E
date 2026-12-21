@@ -69,3 +69,26 @@ func hintBlock(ts *db.ExplorationStore) string {
 	}
 	return b.String()
 }
+
+// memoryBlock renders shared target memory: durable notes that earlier tasks (or
+// the operator) recorded about the same hosts with remember_target. Re-read like
+// hints, so a note saved by one worker reaches the next.
+func memoryBlock(ts *db.ExplorationStore) string {
+	if ts == nil {
+		return ""
+	}
+	rows, err := ts.TargetMemories(30)
+	if err != nil || len(rows) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\n[Target memory (notes from earlier work on these targets; verify before relying on them, they may be stale). Add new durable lessons with remember_target]:")
+	for _, m := range rows {
+		note := strings.TrimSpace(m.Note)
+		if len(note) > 400 {
+			note = note[:400] + "…"
+		}
+		b.WriteString("\n- [" + m.Scope + " · " + m.Kind + " · " + m.CreatedAt.Format("2006-01-02") + "] " + note)
+	}
+	return b.String()
+}

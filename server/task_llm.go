@@ -625,7 +625,8 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 // newTaskWorker builds a task worker on the given runtime with the standard
 // worker settings. Council mode calls it once per member profile.
 func (s *Server) newTaskWorker(rt *taskLLMRuntime, tx *transcript.Store) *agent.Worker {
-	wk := agent.NewWorker(rt, "task-router", s.m.dir, tx, rt.CompactionWindow(), s.agentMaxTurns("worker"))
+	// escalatingProvider switches a run to the escalation profile when the harness escalates it.
+	wk := agent.NewWorker(escalatingProvider{base: rt, s: s, taskID: rt.taskID}, "task-router", s.m.dir, tx, rt.CompactionWindow(), s.agentMaxTurns("worker"))
 	wk.SetFindingRecorder(s.evidenceStore())
 	wk.SetCompactionWindowResolver(rt.CompactionWindow)
 	wk.SetNonStreaming(rt.nonStreaming) // follows the streaming switch of the task's currently active profile (read every round)

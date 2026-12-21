@@ -8,11 +8,13 @@ import { ArrowLeftIcon, ArrowUpRightIcon, BookMarkedIcon, ShieldAlertIcon } from
 import { toast } from "sonner";
 
 import { CopyButton } from "@/components/copy-button";
+import { FindingAutomationPanel } from "@/components/finding-automation-panel";
 import { FindingCodeLinksPanel } from "@/components/finding-code-links-panel";
 import { FindingRetestPanel } from "@/components/finding-retest-panel";
 import { FindingTrafficPanel } from "@/components/finding-traffic-panel";
 import { Markdown } from "@/components/markdown";
 import { StatusBadge } from "@/components/status-badge";
+import { SubmissionDialog } from "@/components/submission-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,9 +24,8 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { statusMeta } from "@/lib/status";
-import { SubmissionDialog } from "@/components/submission-dialog";
-import { cn } from "@/lib/utils";
 import type { Finding, FindingStatus, Severity } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 import { ExploitTab } from "./exploit-tab";
 import { FindingLineageView } from "./lineage";
@@ -108,9 +109,14 @@ export function FindingDetailView({
   const saveAsPlaybook = async () => {
     try {
       const r = await api.playbookFromFinding(id);
-      toast.success(r.created ? "Saved as a playbook. Agents will find it with find_playbooks." : "This finding already has a playbook.", {
-        action: { label: "Open", onClick: () => window.location.assign(`/function/playbooks?id=${r.playbook.id}`) },
-      });
+      toast.success(
+        r.created
+          ? "Saved as a playbook. Agents will find it with find_playbooks."
+          : "This finding already has a playbook.",
+        {
+          action: { label: "Open", onClick: () => window.location.assign(`/function/playbooks?id=${r.playbook.id}`) },
+        },
+      );
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -205,11 +211,7 @@ export function FindingDetailView({
         </div>
         {!finding.inherited && (
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              onClick={() => void changeStatus("confirmed")}
-              disabled={finding.status === "confirmed"}
-            >
+            <Button size="sm" onClick={() => void changeStatus("confirmed")} disabled={finding.status === "confirmed"}>
               Mark confirmed
             </Button>
             <Button
@@ -254,6 +256,7 @@ export function FindingDetailView({
                 </CardContent>
               </Card>
               <FindingRetestPanel key={id} findingId={id} readOnly={finding.inherited} onCompleted={load} />
+              <FindingAutomationPanel key={`auto-${id}`} findingId={id} readOnly={finding.inherited} />
               <FindingCodeLinksPanel key={`code-${id}`} findingId={id} />
               <Card>
                 <CardHeader>
@@ -410,7 +413,12 @@ export function FindingDetailView({
         </TabsContent>
 
         <TabsContent value="exploit" className="mt-0">
-          <ExploitTab findingId={id} contextTaskId={contextTaskId || undefined} taskId={finding.task_id} readOnly={finding.inherited} />
+          <ExploitTab
+            findingId={id}
+            contextTaskId={contextTaskId || undefined}
+            taskId={finding.task_id}
+            readOnly={finding.inherited}
+          />
         </TabsContent>
         <TabsContent value="priority" className="mt-0">
           <PriorityPanel findingId={id} contextTaskId={contextTaskId || undefined} readOnly={finding.inherited} />
@@ -424,4 +432,3 @@ export function FindingDetailView({
     </Tabs>
   );
 }
-

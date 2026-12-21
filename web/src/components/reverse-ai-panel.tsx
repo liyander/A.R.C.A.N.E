@@ -118,7 +118,9 @@ export function ReverseAIPanel({ file, context, ask }: ReverseAIPanelProps) {
       .catch(() => setTasks([]));
   }, []);
 
-  // One conversation per file, remembered in this browser.
+  // One conversation per file, remembered in this browser. Opening the panel
+  // only reloads an existing one; a new conversation is created on the first
+  // message, so browsing files never fills the Chat list with empty threads.
   const openConversation = React.useCallback(
     async (fresh: boolean) => {
       setError("");
@@ -127,7 +129,12 @@ export function ReverseAIPanel({ file, context, ask }: ReverseAIPanelProps) {
       setRunning(false);
       cursorRef.current = 0;
       const map = readMap();
-      let id = fresh ? undefined : map[file.path];
+      const id = fresh ? undefined : map[file.path];
+      setConvId(null);
+      if (fresh && map[file.path]) {
+        delete map[file.path];
+        writeMap(map);
+      }
       if (id) {
         try {
           const r = await api.conversationHistory(id, 0, 200);
@@ -138,21 +145,23 @@ export function ReverseAIPanel({ file, context, ask }: ReverseAIPanelProps) {
           setConvId(id);
           return;
         } catch {
-          id = undefined; // deleted elsewhere: start a new one
+          delete map[file.path]; // deleted elsewhere: the next message starts a new one
+          writeMap(map);
         }
       }
-      try {
-        const c = await api.createConversation(REVERSER_AGENT, `RE · ${file.name}`);
-        map[file.path] = c.id;
-        writeMap(map);
-        setConvId(c.id);
-      } catch (e) {
-        setConvId(null);
-        setError((e as Error).message);
-      }
     },
-    [file.path, file.name],
+    [file.path],
   );
+
+  const ensureConversation = React.useCallback(async () => {
+    if (convId) return convId;
+    const c = await api.createConversation(REVERSER_AGENT, `RE · ${file.name}`);
+    const map = readMap();
+    map[file.path] = c.id;
+    writeMap(map);
+    setConvId(c.id);
+    return c.id;
+  }, [convId, file.path, file.name]);
 
   React.useEffect(() => {
     void openConversation(false);
@@ -206,7 +215,7 @@ export function ReverseAIPanel({ file, context, ask }: ReverseAIPanelProps) {
   const send = React.useCallback(
     async (raw: string) => {
       let text = raw.trim();
-      if (!text || !convId) return;
+      if (!text) return;
       if (text === "/new") {
         setInput("");
         void openConversation(true);
@@ -219,7 +228,8 @@ export function ReverseAIPanel({ file, context, ask }: ReverseAIPanelProps) {
       }
       setSending(true);
       try {
-        const r = await api.sendConversationMessage(convId, text, undefined, { queue: true, context: buildContext() });
+        const id = await ensureConversation();
+        const r = await api.sendConversationMessage(id, text, undefined, { queue: true, context: buildContext() });
         setInput("");
         atBottom.current = true;
         if (r.status === "queued") {
@@ -234,17 +244,17 @@ export function ReverseAIPanel({ file, context, ask }: ReverseAIPanelProps) {
         setSending(false);
       }
     },
-    [convId, buildContext, file.path, openConversation],
+    [ensureConversation, buildContext, file.path, openConversation],
   );
 
   // "Ask AI" buttons elsewhere on the page.
   const lastAsk = React.useRef(0);
   React.useEffect(() => {
-    if (ask && ask.n !== lastAsk.current && convId) {
+    if (ask && ask.n !== lastAsk.current) {
       lastAsk.current = ask.n;
       void send(ask.text);
     }
-  }, [ask, convId, send]);
+  }, [ask, send]);
 
   async function stop(clear: boolean) {
     if (!convId) return;
@@ -485,7 +495,6 @@ export function ReverseAIPanel({ file, context, ask }: ReverseAIPanelProps) {
           aria-label="Message the AI assistant"
           rows={3}
           className="min-h-20 resize-none pr-24 text-sm"
-          disabled={!convId}
         />
         <div className="absolute right-4 bottom-4 flex items-center gap-1">
           <Button
@@ -516,7 +525,7 @@ export function ReverseAIPanel({ file, context, ask }: ReverseAIPanelProps) {
             type="submit"
             size="icon"
             className="size-7"
-            disabled={!input.trim() || sending || !convId}
+            disabled={!input.trim() || sending}
             aria-label={running ? "Add to queue" : "Send"}
           >
             {sending ? <Loader2Icon aria-hidden="true" className="animate-spin" /> : <ArrowUpIcon aria-hidden="true" />}

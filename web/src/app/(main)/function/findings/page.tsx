@@ -254,7 +254,10 @@ export default function FindingsPage() {
   // Export dialog state: scope (current filters/all/selected) x format (single md / per-file md zip / csv / json).
   const [exportOpen, setExportOpen] = React.useState(false);
   const [exportScope, setExportScope] = React.useState<"filtered" | "all" | "selected">("filtered");
-  const [exportFormat, setExportFormat] = React.useState<"md-single" | "md-zip" | "csv" | "json">("md-single");
+  const [exportFormat, setExportFormat] = React.useState<
+    "md-single" | "md-zip" | "csv" | "json" | "client-html" | "client-md"
+  >("md-single");
+  const [reportInfo, setReportInfo] = React.useState({ title: "", client: "", author: "" });
   const [exporting, setExporting] = React.useState(false);
 
   const toggleSelected = React.useCallback((id: string, checked: boolean) => {
@@ -284,6 +287,8 @@ export default function FindingsPage() {
   }
 
   async function doExport() {
+    // Open the report window now, inside the click, so pop-up blockers allow it.
+    const target = exportFormat === "client-html" ? window.open("about:blank", "_blank") : null;
     setExporting(true);
     try {
       await api.exportFindings({
@@ -291,10 +296,15 @@ export default function FindingsPage() {
         scope: exportScope,
         filters: { severity, status, vulnclass, task, query, sort },
         ids: [...selectedIds],
+        report: reportInfo,
+        target,
       });
       setExportOpen(false);
-      toast.success("Export download started");
+      toast.success(
+        exportFormat === "client-html" ? "Report opened in a new tab: print it to save a PDF" : "Export download started",
+      );
     } catch (e) {
+      target?.close();
       toast.error(`Export failed: ${(e as Error).message}`);
     } finally {
       setExporting(false);
@@ -1340,8 +1350,40 @@ export default function FindingsPage() {
                 <label htmlFor="export-format-json" className="flex items-center gap-2 text-sm">
                   <RadioGroupItem id="export-format-json" value="json" /> JSON (.json)
                 </label>
+                <label htmlFor="export-format-client-html" className="flex items-center gap-2 text-sm">
+                  <RadioGroupItem id="export-format-client-html" value="client-html" /> Client report: printable page
+                  with executive summary (print to PDF)
+                </label>
+                <label htmlFor="export-format-client-md" className="flex items-center gap-2 text-sm">
+                  <RadioGroupItem id="export-format-client-md" value="client-md" /> Client report as Markdown (.md)
+                </label>
               </RadioGroup>
             </div>
+
+            {exportFormat.startsWith("client-") && (
+              <div className="grid gap-2">
+                <span className="text-xs text-muted-foreground">
+                  Cover details (optional). False positives and ignored findings are left out.
+                </span>
+                {(
+                  [
+                    ["title", "Report title", "Security Assessment Report"],
+                    ["client", "Prepared for", "Client name"],
+                    ["author", "Prepared by", "Your name or team"],
+                  ] as const
+                ).map(([k, label, ph]) => (
+                  <label key={k} className="grid grid-cols-[7rem_1fr] items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">{label}</span>
+                    <input
+                      value={reportInfo[k]}
+                      onChange={(e) => setReportInfo((r) => ({ ...r, [k]: e.target.value }))}
+                      placeholder={ph}
+                      className="h-8 rounded-md border bg-background px-2 text-sm"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
 
           <DialogFooter>

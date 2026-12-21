@@ -129,7 +129,8 @@ function groupSteps(steps: Activity[], chat: boolean): Group[] {
   return out;
 }
 
-const kindLabel = (k: string) => (k === "thinking" ? "Reasoning" : k === "result" ? "Summary" : "Note");
+const KIND_LABELS: Record<string, string> = { thinking: "Reasoning", result: "Summary", harness: "Harness" };
+const kindLabel = (k: string) => KIND_LABELS[k] ?? "Note";
 
 function ActivityTime({ ts }: { ts: string }) {
   const date = new Date(ts);

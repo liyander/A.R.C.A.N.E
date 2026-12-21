@@ -19,11 +19,12 @@ import (
 
 // Instruction is one disassembled instruction.
 type Instruction struct {
-	Addr   uint64 `json:"addr"`
-	Bytes  string `json:"bytes"`
-	Text   string `json:"text"`
-	Kind   string `json:"kind,omitempty"` // call | jump | ret
-	Target string `json:"target,omitempty"`
+	Addr    uint64 `json:"addr"`
+	Bytes   string `json:"bytes"`
+	Text    string `json:"text"`
+	Kind    string `json:"kind,omitempty"` // call | jump | ret
+	Target  string `json:"target,omitempty"`
+	Comment string `json:"comment,omitempty"` // operator/agent annotation (filled by the server)
 }
 
 // Disassembly is the result of disassembling one location.
@@ -45,6 +46,7 @@ type image struct {
 	funcs []Function // sorted by address
 	names map[uint64]string
 	entry uint64
+	code  []segment // executable ranges (for whole-program scans such as xrefs)
 }
 
 func (im *image) addrToOff(a uint64) (uint64, uint64, bool) {
@@ -157,6 +159,11 @@ func loadImage(data []byte) (*image, error) {
 				}
 			}
 		}
+		for _, s := range f.Sections {
+			if s.Flags&elf.SHF_EXECINSTR != 0 && s.Addr != 0 && s.Type != elf.SHT_NOBITS {
+				im.code = append(im.code, segment{s.Addr, s.Offset, s.Size})
+			}
+		}
 		im.funcs = elfFunctions(f, data)
 	case "PE":
 		p, err := openPE(data)
@@ -170,7 +177,11 @@ func loadImage(data []byte) (*image, error) {
 		}
 		im.entry = p.imageBase + p.entry
 		for _, s := range p.f.Sections {
-			im.segs = append(im.segs, segment{p.imageBase + uint64(s.VirtualAddress), uint64(s.Offset), uint64(s.Size)})
+			seg := segment{p.imageBase + uint64(s.VirtualAddress), uint64(s.Offset), uint64(s.Size)}
+			im.segs = append(im.segs, seg)
+			if s.Characteristics&0x20000000 != 0 { // IMAGE_SCN_MEM_EXECUTE
+				im.code = append(im.code, seg)
+			}
 		}
 		im.funcs = peFunctions(p, data)
 		if len(im.funcs) <= 1+len(p.peExports(data)) {
@@ -197,6 +208,11 @@ func loadImage(data []byte) (*image, error) {
 		for _, l := range f.Loads {
 			if s, ok := l.(*macho.Segment); ok && s.Filesz > 0 {
 				im.segs = append(im.segs, segment{s.Addr, s.Offset, s.Filesz})
+			}
+		}
+		for _, sec := range f.Sections {
+			if sec.Name == "__text" || sec.Name == "__stubs" {
+				im.code = append(im.code, segment{sec.Addr, uint64(sec.Offset), sec.Size})
 			}
 		}
 		im.funcs = machoFunctions(f)
@@ -360,7 +376,17 @@ func Disassemble(data []byte, target string, count int) (*Disassembly, error) {
 		end = uint64(len(data))
 	}
 	code := data[off:end]
-	d := &Disassembly{Arch: im.arch, Start: addr, Function: fname, Instructions: []Instruction{}, Calls: []string{}}
+	d, err := disassembleCode(im, code, addr, count)
+	if err != nil {
+		return nil, err
+	}
+	d.Function = fname
+	return d, nil
+}
+
+// disassembleCode decodes up to count instructions of code located at addr.
+func disassembleCode(im *image, code []byte, addr uint64, count int) (*Disassembly, error) {
+	d := &Disassembly{Arch: im.arch, Start: addr, Instructions: []Instruction{}, Calls: []string{}}
 	seenCall := map[string]bool{}
 	sym := func(a uint64) (string, uint64) { return im.symName(a) }
 	pc := addr

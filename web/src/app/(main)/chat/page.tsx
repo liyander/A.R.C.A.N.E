@@ -8,6 +8,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ListChecksIcon,
+  ListOrderedIcon,
   Loader2Icon,
   MoreHorizontalIcon,
   PaperclipIcon,
@@ -54,7 +55,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Spinner } from "@/components/ui/spinner";
 import { useSideQuestions } from "@/hooks/use-side-questions";
 import { mergeActivities } from "@/lib/activity-merge";
-import { api } from "@/lib/api";
+import { api, type QueuedMessage } from "@/lib/api";
 import { shouldSubmitOnKey, useChatSendMode } from "@/lib/chat-send-mode";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { isBtwCommand } from "@/lib/side-questions";
@@ -159,6 +160,7 @@ function Composer({
   onRemoveAttachment,
   uploading,
   allowBtw,
+  onQueue,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -175,6 +177,8 @@ function Composer({
   onRemoveAttachment?: (path: string) => void;
   uploading?: boolean;
   allowBtw?: boolean;
+  // Shown while running: sends the message into the conversation queue.
+  onQueue?: () => void;
 }) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const atts = attachments ?? [];
@@ -183,7 +187,8 @@ function Composer({
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (!shouldSubmitOnKey(e, sendMode)) return;
     e.preventDefault();
-    onSend();
+    if (running && onQueue && !isBtwCommand(value)) onQueue();
+    else onSend();
   }
   return (
     <div className="border-t p-3">
@@ -245,7 +250,7 @@ function Composer({
           rows={1}
           placeholder={placeholder}
           value={value}
-          disabled={disabled && !(running && allowBtw)}
+          disabled={disabled && !(running && (allowBtw || onQueue))}
           onValueChange={onChange}
           onKeyDown={onKeyDown}
         />
@@ -254,10 +259,22 @@ function Composer({
             <ArrowUpIcon />
           </Button>
         )}
+        {running && onQueue && !isBtwCommand(value) && (
+          <Button
+            size="icon"
+            variant="secondary"
+            onClick={onQueue}
+            disabled={!value.trim() && atts.length === 0}
+            title="Queue this message: it is sent when the agent finishes"
+            aria-label="Queue message"
+          >
+            <ListOrderedIcon />
+          </Button>
+        )}
         {running ? (
           // while a run is in flight the send button becomes a stop button —
           // aborts just this session (the trigger queue keeps going).
-          <Button size="icon" variant="destructive" onClick={onStop} disabled={stopDisabled} title="Stop this run">
+          <Button size="icon" variant="destructive" onClick={onStop} disabled={stopDisabled} title="Stop this run (queued messages still run)">
             <Square className="size-3.5 fill-current" />
           </Button>
         ) : (
@@ -497,6 +514,7 @@ function ChatView({
   const approvalFocus = useApprovalFocus({ conversationId: conv.id });
   const [messages, setMessages] = React.useState<Activity[]>([]);
   const [running, setRunning] = React.useState(false);
+  const [queue, setQueue] = React.useState<QueuedMessage[]>([]);
   const [input, setInput] = React.useState(initial?.input ?? "");
   const [sending, setSending] = React.useState(false);
   const [stopping, setStopping] = React.useState(false);
@@ -547,6 +565,7 @@ function ChatView({
     setMessages([]);
     setHistoryLoaded(false);
     setRunning(false);
+    setQueue([]);
     let live = true;
     api
       .conversationHistory(conv.id, 0, HISTORY_PAGE)
@@ -558,6 +577,7 @@ function ChatView({
         hasMoreRef.current = r.hasMore;
         setHasMore(r.hasMore);
         setRunning((current) => current || r.running);
+        setQueue(r.queue ?? []);
         setHistoryLoaded(true);
       })
       .catch(() => {
@@ -578,7 +598,7 @@ function ChatView({
 
   // poll while a turn is running: pull new steps after the cursor.
   React.useEffect(() => {
-    if (!running) return;
+    if (!running && queue.length === 0) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
@@ -590,8 +610,9 @@ function ChatView({
           setMessages((prev) => mergeActivities(prev, r.items));
         }
         cursorRef.current = Math.max(cursorRef.current, r.cursor);
-        keepPolling = r.running;
+        keepPolling = r.running || r.queue.length > 0;
         setRunning(r.running);
+        setQueue(r.queue);
         if (!r.running) onTitleMaybeChanged(); // first-turn auto-title landed
       } catch {
         /* transient — keep polling */
@@ -605,7 +626,7 @@ function ChatView({
       live = false;
       clearTimeout(timer);
     };
-  }, [running, conv.id, onTitleMaybeChanged]);
+  }, [running, queue.length, conv.id, onTitleMaybeChanged]);
 
   const loadFocusPage = React.useCallback((before: number) => api.conversationHistory(conv.id, before, HISTORY_PAGE), [conv.id]);
   const mergeFocusPage = React.useCallback((page: { items: Activity[]; hasMore: boolean }) => {
@@ -744,6 +765,39 @@ function ChatView({
     }
   }
 
+  // queueMessage sends while a turn runs: the message waits in the conversation
+  // queue (kept across restarts) and starts when the current turn ends.
+  async function queueMessage() {
+    const msg = input.trim();
+    const atts = attachments;
+    if ((!msg && atts.length === 0) || sending) return;
+    setSending(true);
+    setInput("");
+    setAttachments([]);
+    try {
+      const r = await api.sendConversationMessage(conv.id, msg, atts.length ? atts : undefined, { queue: true });
+      if (r.status === "queued") {
+        setQueue((q) => [...q, { id: r.queue_id ?? Date.now(), text: msg, created_at: new Date().toISOString() }]);
+      } else {
+        setRunning(true);
+      }
+    } catch (e) {
+      toast.error("Queue failed: " + (e as Error).message);
+      setInput(msg);
+      setAttachments(atts);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function unqueue(qid: number) {
+    try {
+      setQueue(await api.deleteQueuedMessage(conv.id, qid));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
   // stop aborts the in-flight run for this conversation. running flips to false on
   // the next 1s poll once the backend unwinds the agent; the trigger queue is not
   // affected — the agent's next queued fire still starts.
@@ -810,13 +864,52 @@ function ChatView({
         </div>
       </ScrollArea>
 
+      {queue.length > 0 && (
+        <div className="border-t px-4 py-2">
+          <div className="mb-1 flex items-center gap-2 text-muted-foreground text-xs">
+            <ListOrderedIcon aria-hidden="true" className="size-3.5" />
+            Queued ({queue.length}): sent in order when the agent finishes
+            <button
+              type="button"
+              className="ml-auto hover:text-foreground"
+              onClick={() =>
+                void api
+                  .clearConversationQueue(conv.id)
+                  .then(() => setQueue([]))
+                  .catch((e: Error) => toast.error(e.message))
+              }
+            >
+              Clear
+            </button>
+          </div>
+          <ol className="grid max-h-32 gap-1 overflow-y-auto">
+            {queue.map((q, i) => (
+              <li key={q.id} className="flex items-start gap-2 rounded bg-muted/50 px-2 py-1 text-xs">
+                <span className="text-muted-foreground">{i + 1}.</span>
+                <span className="min-w-0 flex-1 truncate" title={q.text}>
+                  {q.text || "(attachments)"}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remove from queue"
+                  className="text-muted-foreground hover:text-foreground"
+                  onClick={() => void unqueue(q.id)}
+                >
+                  <XIcon aria-hidden="true" className="size-3.5" />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       <Composer
         value={input}
         onChange={setInput}
         onSend={send}
+        onQueue={queueMessage}
         disabled={running || sending}
         allowBtw
-        placeholder={running ? "Agent is replying. Type /btw to ask a side question…" : "Type a message, @ to reference records, Enter to send"}
+        placeholder={running ? "Agent is replying. Type to queue a message, or /btw for a side question…" : "Type a message, @ to reference records, Enter to send"}
         running={running}
         onStop={stop}
         stopDisabled={stopping}

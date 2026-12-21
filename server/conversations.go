@@ -242,7 +242,7 @@ type conversationDeleteItem struct {
 func (s *Server) cancelConversation(id int64) {
 	busyKey := s.convBusyKey(id)
 	s.chatMu.Lock()
-	delete(s.convQueue, id)
+	s.dropQueueLocked(id)
 	cancel := s.chatCancel[busyKey]
 	s.chatMu.Unlock()
 	if cancel != nil {
@@ -382,7 +382,7 @@ func (s *Server) pgStopConversation(w http.ResponseWriter, r *http.Request) {
 	s.chatMu.Lock()
 	cancel := s.chatCancel[busyKey]
 	if r.URL.Query().Get("clear_queue") == "1" {
-		delete(s.convQueue, c.ID)
+		s.dropQueueLocked(c.ID)
 	}
 	s.chatMu.Unlock()
 	if cancel == nil {

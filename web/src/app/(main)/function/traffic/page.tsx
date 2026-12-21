@@ -16,10 +16,12 @@ import {
   Trash2Icon,
   Repeat2Icon,
 } from "lucide-react";
+import Link from "next/link";
 import { toast } from "sonner";
 
 import { HttpCodeBlock } from "@/components/http-code-block";
 import { LinkTrafficDialog } from "@/components/link-traffic-dialog";
+import { TrafficSecretsDialog } from "@/components/traffic-secrets-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -625,11 +627,40 @@ export default function TrafficPage() {
         <Button variant="outline" size="sm" disabled={selectedFlows.size === 0} onClick={() => setLinking(true)}>
           Link to vulnerability
         </Button>
+        <Button variant="outline" size="sm" disabled={selectedFlows.size === 0} asChild={selectedFlows.size > 0}>
+          {selectedFlows.size > 0 ? (
+            <Link
+              href={`/function/login-macros?ids=${encodeURIComponent(
+                [...selectedFlows]
+                  .sort((a, b) => {
+                    const ta = exchanges.find((e) => e.id === a)?.ts ?? "";
+                    const tb = exchanges.find((e) => e.id === b)?.ts ?? "";
+                    return String(ta).localeCompare(String(tb));
+                  })
+                  .join(","),
+              )}`}
+              title="Turn the selected requests (in time order) into a replayable login macro"
+            >
+              Save as login macro
+            </Link>
+          ) : (
+            <span>Save as login macro</span>
+          )}
+        </Button>
         {selectedFlows.size > 0 ? (
           <Button variant="ghost" size="sm" onClick={() => setSelectedFlows(new Set())}>
             Clear selection
           </Button>
         ) : null}
+        <div className="ml-auto">
+          <TrafficSecretsDialog
+            host={hostQ}
+            onOpenExchange={(id) => {
+              const known = exchanges.find((e) => e.id === id);
+              setSelected(known ?? ({ id, url: "", host: "", method: "", status: 0 } as unknown as TrafficExchange));
+            }}
+          />
+        </div>
       </div>
       {/* History table */}
       <div className="flex h-[calc(100vh-15rem)] min-h-0 flex-col">

@@ -258,3 +258,53 @@ func snippet(v, q, cat string) string {
 	}
 	return out
 }
+
+// SecretMatch is a likely credential found in text.
+type SecretMatch struct {
+	Value  string `json:"value"`
+	Masked string `json:"masked"`
+	Kind   string `json:"kind"`
+	Offset int    `json:"offset"`
+}
+
+var secretKinds = []struct {
+	kind string
+	re   *regexp.Regexp
+}{
+	{"AWS access key", regexp.MustCompile(`(?:AKIA|ASIA)[0-9A-Z]{16}`)},
+	{"Google API key", regexp.MustCompile(`AIza[0-9A-Za-z_\-]{35}`)},
+	{"Slack token", regexp.MustCompile(`xox[baprs]-[0-9A-Za-z\-]{10,}`)},
+	{"GitHub token", regexp.MustCompile(`\b(?:ghp|gho|ghs|ghu|github_pat)_[0-9A-Za-z_]{36,}`)},
+	{"Stripe live key", regexp.MustCompile(`\b(?:sk|rk)_live_[0-9A-Za-z]{20,}`)},
+	{"Private key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)},
+	{"JWT", regexp.MustCompile(`\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{8,}`)},
+	{"Credential assignment", regexp.MustCompile(`(?i)["']?(?:api[_-]?key|secret|client[_-]?secret|passw(?:or)?d|access[_-]?token|auth[_-]?token)["']?\s*[:=]\s*["'][^"'\s]{8,}["']`)},
+}
+
+// FindSecrets returns likely credentials in text (deduplicated, at most limit).
+func FindSecrets(text string, limit int) []SecretMatch {
+	var out []SecretMatch
+	seen := map[string]bool{}
+	for _, k := range secretKinds {
+		for _, loc := range k.re.FindAllStringIndex(text, limit) {
+			v := text[loc[0]:loc[1]]
+			if seen[v] {
+				continue
+			}
+			seen[v] = true
+			out = append(out, SecretMatch{Value: v, Masked: MaskSecret(v), Kind: k.kind, Offset: loc[0]})
+			if len(out) >= limit {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+// MaskSecret keeps the first and last 4 characters.
+func MaskSecret(v string) string {
+	if len(v) <= 12 {
+		return strings.Repeat("•", len(v))
+	}
+	return v[:4] + strings.Repeat("•", min(len(v)-8, 24)) + v[len(v)-4:]
+}

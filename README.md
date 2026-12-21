@@ -43,9 +43,15 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 - **Authenticated and access-control testing**: test accounts per task, and a `compare_access` tool that replays a request as different accounts to find IDOR and broken access control.
 - **Blind-bug detection**: a built-in out-of-band callback server (`:8790`) catches blind SSRF, blind XSS, XXE and command injection.
 - **Attack-surface discovery**: JavaScript analysis for hidden endpoints, secrets and source maps, plus scheduled surface watches that alert on new endpoints.
-- **Reverse engineering**: static analysis of binaries, APKs and JARs (hardening, strings, functions, disassembly, Android manifests), in the console and as agent tools, with an optional AI assistant that sees what you are looking at, uses your tasks, tools and skills, and queues your messages while it works.
+- **Reverse engineering**: static analysis of binaries, APKs and JARs (hardening, strings, functions, disassembly, Android manifests), cross-references, decompilation with jadx or Ghidra when installed, dependency CVEs, attack-surface export to a task, binary diff, and notes and renames shared with the agents. It works in the console and as agent tools, with an optional AI assistant that sees what you are looking at, uses your tasks, tools and skills, and queues your messages while it works.
+- **Memory between tasks**: lessons about a host (WAF behaviour, dead ends, what worked) are saved by agents and operators and given to every later task on that target.
+- **Session upkeep**: recorded login macros that agents replay to log in again when a session expires.
+- **Agent harness**: guards that stop repeated or failing tool calls and unrecorded "confirmed" claims, helper agents for noisy sub-jobs, automatic recall of playbooks and earlier findings, escalation to a stronger model mid-run, operator rules on every tool call, and an evaluation suite to measure changes.
+- **Background agents and AI control**: a Verifier that gives findings a second opinion, a Curator that turns finished tasks into target memory and confirmed findings into playbook drafts, and agent tools that let Chat run every platform feature, with each change in an audit log.
+- **Coverage and API specs**: OpenAPI, Swagger, Postman and GraphQL import into a task, and a map of which endpoint was tested for which bug class that the planner aims at.
 - **Operator control**: hints to running tasks, per-task token budgets, a stop-all switch, a repeater with response diff, and playbooks of techniques that proved real bugs.
-- **Submission-ready reports**: HackerOne / Bugcrowd layouts with a CVSS 3.1 calculator, and program scope import.
+- **Submission-ready reports**: HackerOne / Bugcrowd layouts with a CVSS 3.1 calculator, program scope import, and a client report (printable page or Markdown) with an executive summary.
+- **CI hook**: launch a campaign from a pipeline and fail the build on new findings, or retest every open finding after a deploy. Findings can be sent to GitHub Issues or Jira, and a closed ticket triggers a retest. Recorded traffic can also be scanned for leaked keys and tokens.
 - **Operations**: per-model token accounting, multiple LLM providers with failover, MCP servers, skills, notifications, one-click updates.
 
 > Use it only against systems you are authorised to test. See [License and disclaimer](#license-and-disclaimer).
@@ -59,6 +65,10 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 - **Stronger agents.** Test accounts, two-account access testing, token budgets and playbooks. See [Agent toolkit](docs/agent-toolkit.md).
 - **Hunting tools.** Out-of-band callbacks, JavaScript analysis, surface watch, a repeater, hints to running tasks, program scope import, submission export with CVSS, and Discord / Slack alerts. See [Hunting tools](docs/hunting-tools.md).
 - **Reverse engineering.** Static analysis of binaries, APKs and JARs, with disassembly, `re_*` agent tools and an AI assistant panel (commands, skills, task links, message queue). See [Reverse engineering](docs/reverse-engineering.md).
+- **Agent harness.** Loop and stuck guards, a stop gate, helper agents, automatic recall, model escalation, operator rules and agent evaluations. See [Agent harness](docs/agent-harness.md).
+- **Deeper reverse engineering.** Cross-references, a jadx / Ghidra decompiler bridge, dependency CVEs via OSV.dev (opt-in), attack surface sent to a task, binary diff, and notes and renames the AI can read and write.
+- **Automation and AI control.** Background Verifier and Curator agents, endpoint coverage with API spec import, a race tester, Frida scripts and a crypto-misuse finder, retest on deploy, GitHub / Jira sync, an audit log and signed evidence bundles. Chat can run all of it. See [Automation and AI control](docs/automation.md).
+- **Engagement tools.** Target memory shared between tasks, recorded login macros, secret detection in traffic, client reports, a CI hook, and message queues on the Chat page that survive restarts. See [Engagement tools](docs/engagement-tools.md) and [CI integration](docs/ci.md).
 - **SAST / DAST correlation engine** with a **Code Security** page, route extraction from source, one-click verification tasks and SARIF export.
 - **One-file Windows launcher**: `run-arcane-windows.bat` builds, provisions PostgreSQL and starts everything.
 - **English throughout**: the interface, prompts, docs and comments are in English.
@@ -101,15 +111,35 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 
 | Callbacks (out-of-band) | Repeater |
 | :---: | :---: |
-| ![Callbacks](docs/images/callbacks.png) | ![Repeater](docs/images/repeater.png) |
+| ![Callbacks](screenshots/callbacks.png) | ![Repeater](screenshots/repeater.png) |
 
 | Steer & budget (hints, test accounts, token budget) | Program scope import |
 | :---: | :---: |
-| ![Steer & budget](docs/images/steer-and-budget.png) | ![Scope import](docs/images/scope-import.png) |
+| ![Steer & budget](screenshots/steer-and-budget.png) | ![Scope import](screenshots/scope-import.png) |
 
 | Surface watch | Playbooks |
 | :---: | :---: |
-| ![Surface watch](docs/images/surface-watch.png) | ![Playbooks](docs/images/playbooks.png) |
+| ![Surface watch](screenshots/surface-watch.png) | ![Playbooks](screenshots/playbooks.png) |
+
+| Background agents (second opinions, lessons, playbook drafts) | Endpoint coverage |
+| :---: | :---: |
+| ![Background agents](screenshots/background-agents.png) | ![Endpoint coverage](screenshots/endpoint-coverage.png) |
+
+| API spec import | Race tester |
+| :---: | :---: |
+| ![API spec import](screenshots/api-spec-import.png) | ![Race tester](screenshots/race.png) |
+
+| Frida script builder | Crypto misuse scan |
+| :---: | :---: |
+| ![Frida](screenshots/reverse-frida.png) | ![Crypto](screenshots/reverse-crypto.png) |
+
+| Audit log and signed evidence bundles | Issue trackers (GitHub, Jira) |
+| :---: | :---: |
+| ![Audit log](screenshots/audit-log.png) | ![Issue trackers](screenshots/issue-trackers.png) |
+
+| Agent harness |
+| :---: |
+| ![Agent harness](screenshots/agent-harness.png) |
 
 ---
 

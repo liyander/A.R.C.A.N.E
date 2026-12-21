@@ -376,6 +376,16 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err := pg.EnsureAgentPowerTables(); err != nil {
 		log.Printf("[agent-power] create tables: %v", err)
 	}
+	if err := pg.EnsureExtraTables(); err != nil {
+		log.Printf("[extras] create tables: %v", err)
+	}
+	if err := pg.EnsureHarnessTables(); err != nil {
+		log.Printf("[harness] create tables: %v", err)
+	}
+	if err := pg.EnsureAutomationTables(); err != nil {
+		log.Printf("[automation] create tables: %v", err)
+	}
+	agent.SetHarnessConfigSource(func() agent.HarnessConfig { return harnessConfig(pg) })
 	if err := pg.EnsureHuntTables(); err != nil {
 		log.Printf("[hunt] create tables: %v", err)
 	}

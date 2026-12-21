@@ -37,6 +37,9 @@ import {
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { cn } from "@/lib/utils";
 
+import { CryptoView, FridaView } from "./_frida";
+import { DecompileView, DepsView, DiffView, NotesView, SurfaceView, XrefsView } from "./_more";
+
 const AI_KEY = "arcane.reverse.ai";
 
 const hex = (n: number) => `0x${n.toString(16)}`;
@@ -92,17 +95,22 @@ export default function ReversePage() {
   const [error, setError] = React.useState("");
   const [tab, setTab] = React.useState("overview");
   const [disasmTarget, setDisasmTarget] = React.useState("entry");
+  const [xrefTarget, setXrefTarget] = React.useState("");
+  const [notesVersion, setNotesVersion] = React.useState(0);
   const [openPath, setOpenPath] = React.useState("");
   const [uploading, setUploading] = React.useState(false);
   const fileInput = React.useRef<HTMLInputElement>(null);
   // AI assistance: on by default, remembered in this browser.
   const [aiOn, setAiOn] = React.useState(true);
+  // The panel waits until the saved on/off choice has been read.
+  const [aiReady, setAiReady] = React.useState(false);
   const [ask, setAsk] = React.useState<{ text: string; n: number } | null>(null);
   // What the user is looking at inside the tabs (function on screen, string filter…).
   const viewRef = React.useRef<Record<string, string>>({});
 
   React.useEffect(() => {
     setAiOn(getLocalStorageValue(AI_KEY) !== "off");
+    setAiReady(true);
   }, []);
 
   function toggleAI(on: boolean) {
@@ -199,12 +207,19 @@ export default function ReversePage() {
     }
   }
 
-  const showAI = aiOn && !!report && !loading;
+  const showAI = aiReady && aiOn && !!report && !loading;
 
   function disassemble(target: string) {
     setDisasmTarget(target);
     setTab("disasm");
   }
+
+  function xrefs(target: string) {
+    setXrefTarget(target);
+    setTab("xrefs");
+  }
+
+  const notesChanged = React.useCallback(() => setNotesVersion((v) => v + 1), []);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -354,13 +369,26 @@ export default function ReversePage() {
                     </Button>
                   )}
                 </div>
-                <TabsList variant="line" className="-mb-px">
+                <TabsList
+                  variant="line"
+                  className="-mb-px h-auto flex-wrap justify-start gap-y-1 [&>button]:h-9 [&>button]:flex-none"
+                >
                   <TabsTrigger value="overview">Overview</TabsTrigger>
                   {report.apk && <TabsTrigger value="android">Android</TabsTrigger>}
                   {report.archive && <TabsTrigger value="archive">Archive</TabsTrigger>}
                   <TabsTrigger value="strings">Strings</TabsTrigger>
                   {report.can_disassemble && <TabsTrigger value="functions">Functions</TabsTrigger>}
                   {report.can_disassemble && <TabsTrigger value="disasm">Disassembly</TabsTrigger>}
+                  {report.can_disassemble && <TabsTrigger value="xrefs">Xrefs</TabsTrigger>}
+                  <TabsTrigger value="decompile">Decompile</TabsTrigger>
+                  <TabsTrigger value="deps">Dependencies</TabsTrigger>
+                  <TabsTrigger value="surface">Surface</TabsTrigger>
+                  <TabsTrigger value="crypto">Crypto</TabsTrigger>
+                  {(report.apk || report.format === "DEX" || report.format === "ELF" || report.format === "JAR") && (
+                    <TabsTrigger value="frida">Frida</TabsTrigger>
+                  )}
+                  {report.can_disassemble && <TabsTrigger value="diff">Diff</TabsTrigger>}
+                  {report.can_disassemble && <TabsTrigger value="notes">Notes</TabsTrigger>}
                   <TabsTrigger value="hex">Hex</TabsTrigger>
                 </TabsList>
               </div>
@@ -390,11 +418,16 @@ export default function ReversePage() {
                 </TabsContent>
               )}
               <TabsContent value="strings" className="p-4">
-                <StringsView path={report.path} onAsk={aiOn ? askAI : undefined} onView={setView} />
+                <StringsView
+                  path={report.path}
+                  onAsk={aiOn ? askAI : undefined}
+                  onView={setView}
+                  onXrefs={report.can_disassemble ? xrefs : undefined}
+                />
               </TabsContent>
               {report.can_disassemble && (
                 <TabsContent value="functions" className="p-4">
-                  <FunctionsView path={report.path} onDisasm={disassemble} />
+                  <FunctionsView path={report.path} onDisasm={disassemble} onXrefs={xrefs} version={notesVersion} />
                 </TabsContent>
               )}
               {report.can_disassemble && (
@@ -405,6 +438,55 @@ export default function ReversePage() {
                     onTarget={setDisasmTarget}
                     onAsk={aiOn ? askAI : undefined}
                     onView={setView}
+                    onXrefs={xrefs}
+                    version={notesVersion}
+                    onNotesChanged={notesChanged}
+                  />
+                </TabsContent>
+              )}
+              {report.can_disassemble && (
+                <TabsContent value="xrefs" className="p-4">
+                  <XrefsView
+                    path={report.path}
+                    target={xrefTarget}
+                    onTarget={setXrefTarget}
+                    onDisasm={disassemble}
+                    onAsk={aiOn ? askAI : undefined}
+                  />
+                </TabsContent>
+              )}
+              <TabsContent value="decompile" className="p-4">
+                <DecompileView path={report.path} onAsk={aiOn ? askAI : undefined} />
+              </TabsContent>
+              <TabsContent value="deps" className="p-4">
+                <DepsView path={report.path} onAsk={aiOn ? askAI : undefined} />
+              </TabsContent>
+              <TabsContent value="surface" className="p-4">
+                <SurfaceView path={report.path} />
+              </TabsContent>
+              <TabsContent value="crypto" className="p-4">
+                <CryptoView path={report.path} onAsk={aiOn ? askAI : undefined} />
+              </TabsContent>
+              <TabsContent value="frida" className="p-4">
+                <FridaView path={report.path} onAsk={aiOn ? askAI : undefined} />
+              </TabsContent>
+              {report.can_disassemble && (
+                <TabsContent value="diff" className="p-4">
+                  <DiffView
+                    path={report.path}
+                    files={files ?? []}
+                    onDisasm={disassemble}
+                    onAsk={aiOn ? askAI : undefined}
+                  />
+                </TabsContent>
+              )}
+              {report.can_disassemble && (
+                <TabsContent value="notes" className="p-4">
+                  <NotesView
+                    path={report.path}
+                    version={notesVersion}
+                    onDisasm={disassemble}
+                    onChanged={notesChanged}
                   />
                 </TabsContent>
               )}
@@ -905,10 +987,12 @@ function StringsView({
   path,
   onAsk,
   onView,
+  onXrefs,
 }: {
   path: string;
   onAsk?: (text: string) => void;
   onView?: (k: string, v: string) => void;
+  onXrefs?: (target: string) => void;
 }) {
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("all");
@@ -1011,6 +1095,18 @@ function StringsView({
                   {s.value}
                   {s.encoding === "utf16le" && <span className="ml-2 text-muted-foreground">utf-16</span>}
                 </td>
+                {onXrefs && (
+                  <td className="px-2 py-0.5">
+                    <button
+                      type="button"
+                      className="whitespace-nowrap rounded px-1.5 py-0.5 font-sans text-muted-foreground hover:bg-accent hover:text-foreground"
+                      title="Find the code that uses this string"
+                      onClick={() => onXrefs(`str:${hex(s.offset)}:${stringBytes(s)}`)}
+                    >
+                      Xrefs
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -1046,9 +1142,28 @@ function StringsView({
   );
 }
 
-function FunctionsView({ path, onDisasm }: { path: string; onDisasm: (t: string) => void }) {
+function stringBytes(s: ReverseString): number {
+  return s.encoding === "utf16le" ? s.value.length * 2 : new TextEncoder().encode(s.value).length;
+}
+
+function FunctionsView({
+  path,
+  onDisasm,
+  onXrefs,
+  version,
+}: {
+  path: string;
+  onDisasm: (t: string) => void;
+  onXrefs: (t: string) => void;
+  version: number;
+}) {
   const [q, setQ] = React.useState("");
-  const [data, setData] = React.useState<{ functions: ReverseFunction[]; total: number } | null>(null);
+  const [data, setData] = React.useState<{
+    functions: ReverseFunction[];
+    total: number;
+    renames?: Record<string, string>;
+  } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version reloads renamed names
   React.useEffect(() => {
     let alive = true;
     const t = window.setTimeout(() => {
@@ -1061,7 +1176,7 @@ function FunctionsView({ path, onDisasm }: { path: string; onDisasm: (t: string)
       alive = false;
       window.clearTimeout(t);
     };
-  }, [path, q]);
+  }, [path, q, version]);
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-3">
@@ -1093,10 +1208,26 @@ function FunctionsView({ path, onDisasm }: { path: string; onDisasm: (t: string)
                     className="break-all text-left hover:text-primary hover:underline"
                     onClick={() => onDisasm(f.name)}
                   >
-                    {f.name}
+                    {data?.renames?.[String(f.addr)] ? (
+                      <>
+                        {data.renames[String(f.addr)]} <span className="text-muted-foreground">({f.name})</span>
+                      </>
+                    ) : (
+                      f.name
+                    )}
                   </button>
                 </td>
                 <td className="px-3 py-1 text-right text-muted-foreground">{f.size ? `${f.size} B` : ""}</td>
+                <td className="px-2 py-0.5">
+                  <button
+                    type="button"
+                    className="rounded px-1.5 py-0.5 font-sans text-muted-foreground hover:bg-accent hover:text-foreground"
+                    title="Who calls this function"
+                    onClick={() => onXrefs(hex(f.addr))}
+                  >
+                    Xrefs
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -1117,19 +1248,27 @@ function DisasmView({
   onTarget,
   onAsk,
   onView,
+  onXrefs,
+  version,
+  onNotesChanged,
 }: {
   path: string;
   target: string;
   onTarget: (t: string) => void;
   onAsk?: (text: string) => void;
   onView?: (k: string, v: string) => void;
+  onXrefs: (t: string) => void;
+  version: number;
+  onNotesChanged: () => void;
 }) {
   const [input, setInput] = React.useState(target);
+  const [editing, setEditing] = React.useState<{ addr: number; kind: "comment" | "rename"; text: string } | null>(null);
   const [data, setData] = React.useState<ReverseDisassembly | null>(null);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [history, setHistory] = React.useState<string[]>([]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version reloads after a note is saved
   React.useEffect(() => {
     setInput(target);
     let alive = true;
@@ -1148,7 +1287,18 @@ function DisasmView({
     return () => {
       alive = false;
     };
-  }, [path, target]);
+  }, [path, target, version]);
+
+  async function saveNote() {
+    if (!editing) return;
+    try {
+      await api.reverseAnnotate(path, hex(editing.addr), editing.kind, editing.text.trim());
+      setEditing(null);
+      onNotesChanged();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
 
   React.useEffect(() => {
     onView?.(
@@ -1223,7 +1373,67 @@ function DisasmView({
             <span>
               · {data.instructions.length} instructions{data.truncated ? " (truncated)" : ""}
             </span>
+            <span className="ml-auto flex gap-1">
+              <Button size="sm" variant="outline" className="h-7" onClick={() => onXrefs(hex(data.start))}>
+                Xrefs
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7"
+                onClick={() =>
+                  setEditing({ addr: data.start, kind: "rename", text: data.function?.replace(/ \(.*\)$/, "") ?? "" })
+                }
+              >
+                Rename
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7"
+                onClick={async () => {
+                  try {
+                    await api.reverseAnnotate(path, hex(data.start), "bookmark", data.function || target);
+                    toast.success("Bookmarked: see the Notes tab");
+                    onNotesChanged();
+                  } catch (e) {
+                    toast.error((e as Error).message);
+                  }
+                }}
+              >
+                Bookmark
+              </Button>
+            </span>
           </div>
+          {editing && (
+            <form
+              className="flex items-center gap-2 rounded-md border bg-muted/30 p-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveNote();
+              }}
+            >
+              <span className="whitespace-nowrap text-muted-foreground text-xs">
+                {editing.kind === "rename" ? "Rename function at" : "Comment at"} {hex(editing.addr)}
+              </span>
+              <Input
+                autoFocus
+                value={editing.text}
+                onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                placeholder={
+                  editing.kind === "rename" ? "check_license" : "What this instruction does (empty removes it)"
+                }
+                aria-label={editing.kind === "rename" ? "New function name" : "Comment"}
+                className="h-8 font-mono text-sm"
+              />
+              <Button type="submit" size="sm">
+                Save
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+            </form>
+          )}
           {data.calls.length > 0 && (
             <div className="flex flex-wrap items-center gap-1 text-xs">
               <span className="text-muted-foreground">Calls:</span>
@@ -1244,8 +1454,17 @@ function DisasmView({
             <table className="w-full font-mono text-xs">
               <tbody>
                 {data.instructions.map((ins) => (
-                  <tr key={ins.addr} className="hover:bg-accent/60">
-                    <td className="select-all px-3 py-0.5 text-muted-foreground">{ins.addr.toString(16)}</td>
+                  <tr key={ins.addr} className="group hover:bg-accent/60">
+                    <td className="px-3 py-0.5 text-muted-foreground">
+                      <button
+                        type="button"
+                        className="hover:text-primary"
+                        title="Add or edit a comment"
+                        onClick={() => setEditing({ addr: ins.addr, kind: "comment", text: ins.comment ?? "" })}
+                      >
+                        {ins.addr.toString(16)}
+                      </button>
+                    </td>
                     <td className="hidden px-2 py-0.5 text-muted-foreground/70 md:table-cell">{ins.bytes}</td>
                     <td
                       className={cn(
@@ -1264,6 +1483,9 @@ function DisasmView({
                         >
                           → {ins.target}
                         </button>
+                      )}
+                      {ins.comment && (
+                        <span className="ml-3 text-emerald-700 italic dark:text-emerald-400">// {ins.comment}</span>
                       )}
                     </td>
                   </tr>

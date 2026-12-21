@@ -313,51 +313,59 @@ func (s *Server) redteamLaunch(w http.ResponseWriter, r *http.Request) {
 	if !redteamDecode(w, r, &body) {
 		return
 	}
-	campaign, err := s.campaignByID(r.Context(), id)
-	if errors.Is(err, sql.ErrNoRows) {
-		writeErr(w, 404, "campaign not found")
+	res, he := s.launchCampaign(r.Context(), id, body.BaselineRunID)
+	if he != nil {
+		writeErr(w, he.code, he.msg)
 		return
+	}
+	writeJSON(w, 201, res)
+}
+
+// httpErr is an error with the HTTP status it maps to.
+type httpErr struct {
+	code int
+	msg  string
+}
+
+// launchCampaign creates and starts a run of a campaign (shared by the UI and CI).
+func (s *Server) launchCampaign(ctx context.Context, id int64, baseline *int64) (map[string]any, *httpErr) {
+	campaign, err := s.campaignByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, &httpErr{404, "campaign not found"}
 	}
 	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
+		return nil, &httpErr{500, err.Error()}
 	}
-	if body.BaselineRunID != nil {
+	if baseline != nil {
 		var exists bool
-		err = s.m.pg.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM redteam_campaign_runs WHERE id=$1 AND campaign_id=$2)`, *body.BaselineRunID, id).Scan(&exists)
+		err = s.m.pg.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM redteam_campaign_runs WHERE id=$1 AND campaign_id=$2)`, *baseline, id).Scan(&exists)
 		if err != nil {
-			writeErr(w, 500, err.Error())
-			return
+			return nil, &httpErr{500, err.Error()}
 		}
 		if !exists {
-			writeErr(w, 400, "baseline must belong to this campaign")
-			return
+			return nil, &httpErr{400, "baseline must belong to this campaign"}
 		}
 	}
-	rows, err := s.m.pg.QueryContext(r.Context(), `SELECT t.id,t.name,t.technique_id,t.objective,t.procedure,t.expected_result,t.cleanup,t.risk FROM redteam_campaign_stages st JOIN redteam_tests t ON t.id=st.test_id WHERE st.campaign_id=$1 ORDER BY st.position`, id)
+	rows, err := s.m.pg.QueryContext(ctx, `SELECT t.id,t.name,t.technique_id,t.objective,t.procedure,t.expected_result,t.cleanup,t.risk FROM redteam_campaign_stages st JOIN redteam_tests t ON t.id=st.test_id WHERE st.campaign_id=$1 ORDER BY st.position`, id)
 	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
+		return nil, &httpErr{500, err.Error()}
 	}
 	tests := []redteamTest{}
 	for rows.Next() {
 		var t redteamTest
 		if err := rows.Scan(&t.ID, &t.Name, &t.TechniqueID, &t.Objective, &t.Procedure, &t.ExpectedResult, &t.Cleanup, &t.Risk); err != nil {
 			rows.Close()
-			writeErr(w, 500, err.Error())
-			return
+			return nil, &httpErr{500, err.Error()}
 		}
 		tests = append(tests, t)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
+		return nil, &httpErr{500, err.Error()}
 	}
 	if len(tests) == 0 {
-		writeErr(w, 400, "campaign has no tests")
-		return
+		return nil, &httpErr{400, "campaign has no tests"}
 	}
 	var goal strings.Builder
 	fmt.Fprintf(&goal, "Campaign objective: %s\nOperate only on these approved targets: %s\nExecute the following stages in order. Record evidence for each, and stop for approvals required by the task policy.\n", campaign.Objective, strings.Join(campaign.Targets, ", "))
@@ -365,44 +373,37 @@ func (s *Server) redteamLaunch(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&goal, "\nStage %d — %s (%s; risk %s)\nObjective: %s\nProcedure: %s\nExpected result: %s\nCleanup: %s\n", i+1, t.Name, t.TechniqueID, t.Risk, t.Objective, t.Procedure, t.ExpectedResult, t.Cleanup)
 	}
 	if goal.Len() > 64000 {
-		writeErr(w, 400, "campaign plan is too large")
-		return
+		return nil, &httpErr{400, "campaign plan is too large"}
 	}
 	task, err := s.m.CreateTaskWithOptions("Red team campaign: "+campaign.Name, goal.String(), db.TaskCreateOptions{Name: campaign.Name})
 	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
+		return nil, &httpErr{500, err.Error()}
 	}
 	taskID, _ := strconv.ParseInt(task.ID, 10, 64)
 	policy := &db.EngagementPolicy{TaskID: taskID, AllowedTargets: campaign.Targets, ExcludedTargets: []string{}, AllowedTools: []string{}}
-	if err := s.m.pg.SaveEngagementPolicy(r.Context(), policy); err != nil {
-		writeErr(w, 500, "task created but scope policy could not be saved: "+err.Error())
-		return
+	if err := s.m.pg.SaveEngagementPolicy(ctx, policy); err != nil {
+		return nil, &httpErr{500, "task created but scope policy could not be saved: "+err.Error()}
 	}
-	tx, err := s.m.pg.BeginTx(r.Context(), nil)
+	tx, err := s.m.pg.BeginTx(ctx, nil)
 	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
+		return nil, &httpErr{500, err.Error()}
 	}
 	defer tx.Rollback()
 	var runID int64
-	err = tx.QueryRowContext(r.Context(), `INSERT INTO redteam_campaign_runs(campaign_id,task_id,baseline_run_id) VALUES($1,$2,$3) RETURNING id`, id, taskID, body.BaselineRunID).Scan(&runID)
+	err = tx.QueryRowContext(ctx, `INSERT INTO redteam_campaign_runs(campaign_id,task_id,baseline_run_id) VALUES($1,$2,$3) RETURNING id`, id, taskID, baseline).Scan(&runID)
 	if err != nil {
-		writeErr(w, 500, "task created but run could not be recorded: "+err.Error())
-		return
+		return nil, &httpErr{500, "task created but run could not be recorded: "+err.Error()}
 	}
 	for _, t := range tests {
-		if _, err := tx.ExecContext(r.Context(), `INSERT INTO redteam_run_results(run_id,test_id) VALUES($1,$2)`, runID, t.ID); err != nil {
-			writeErr(w, 500, err.Error())
-			return
+		if _, err := tx.ExecContext(ctx, `INSERT INTO redteam_run_results(run_id,test_id) VALUES($1,$2)`, runID, t.ID); err != nil {
+			return nil, &httpErr{500, err.Error()}
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		writeErr(w, 500, err.Error())
-		return
+		return nil, &httpErr{500, err.Error()}
 	}
 	s.launchTask(task, campaign.Name+" "+campaign.Objective, false)
-	writeJSON(w, 201, map[string]any{"id": runID, "task_id": taskID, "campaign_id": id})
+	return map[string]any{"id": runID, "task_id": taskID, "campaign_id": id}, nil
 }
 
 func (s *Server) redteamRuns(w http.ResponseWriter, r *http.Request) {

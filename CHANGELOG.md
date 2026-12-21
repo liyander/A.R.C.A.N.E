@@ -44,6 +44,52 @@ Notable changes to this project are recorded in this file. The format follows [K
 - **Message queue for conversations**: a message sent while the agent is replying can wait in a queue (`"queue": true`) and runs in order when the reply ends. The queue appears in the messages response, items can be removed (`DELETE /api/conversations/{id}/queue/{qid}`) or cleared (`DELETE /api/conversations/{id}/queue`), and stop accepts `?clear_queue=1`. Sends may also carry agent-only `context`, which is not written to the transcript.
 - **Agent tools** `re_analyze`, `re_strings`, `re_functions`, `re_disassemble`, `re_hexdump` and `re_extract` for workers and the main agent. Uploaded files are stored in the workspace folder `reverse/`; no database tables were added. See `docs/reverse-engineering.md`.
 
+### Agent harness
+
+- **Loop and stuck guard**: a tool call repeated with identical input is blocked after 3 runs (configurable), tool use stops for the intent after 8 blocked repeats, and a run of 6 failed calls triggers one step-back prompt. Polling and planning tools are exempt.
+- **Stop gate**: a worker that ends by claiming a confirmed vulnerability without calling `report_finding` is sent back (at most twice) to record it with evidence or call it unconfirmed.
+- **Helper agents**: workers get a `delegate` tool that runs a self-contained sub-job in a fresh context and returns only its report. Helpers use the shell, files and read-only tools through the recording proxy, are subject to operator rules and command intercept, cannot write findings or assets, and run in parallel when called together.
+- **Automatic recall**: each worker run starts with the playbooks and earlier findings from other tasks that best match its intent; a recall preview is on the harness page.
+- **Model escalation**: a chosen model profile takes over a run from its next model call when the loop or stuck guard fires, or when an intent is resumed; tokens count toward the task.
+- **Operator rules**: block or record tool calls by tool name and a regular expression on the input, checked before command intercept for workers and helpers.
+- **Agent evaluations** (Platform → Agent evaluations): cases with practice targets and expected findings; each run is a task, scored on expected findings found, other findings, false positives, tokens, time and harness interventions, with an optional model profile per run.
+- New page Platform → Agent harness. New tables `hook_rules`, `harness_events`, `eval_cases` and `eval_runs` are created automatically. See `docs/agent-harness.md`.
+
+### Deeper reverse engineering
+
+- **Cross-references** (Xrefs tab, `re_xrefs`): callers, jumps and address loads of a function, an address or a string, from one sweep of x86, x86-64 and ARM64 code.
+- **Decompiler bridge** (Decompile tab, `re_decompile`): Java source through jadx for APK, DEX and JAR, and C pseudo-code through Ghidra's headless analyzer for ELF, PE and Mach-O. Used only when installed (found on `PATH`, through `GHIDRA_INSTALL_DIR`, or at a path set in the tab); runs in the background, and output is kept under `reverse-decompiled/` in the data folder.
+- **Dependencies** (Dependencies tab, `re_dependencies`): Go modules and toolchain version, Maven `pom.properties` (also in nested JARs) and AndroidX / Google version files. An **opt-in** OSV.dev lookup sends only package names and versions; it is off by default.
+- **Attack surface** (Surface tab, `re_surface`): hosts, URLs, API paths, deep links and exported components, which can be sent to a task as an operator hint and/or endpoint assets.
+- **Binary diff** (Diff tab, `re_diff`): two builds compared function by function, ignoring address and constant shifts from relinking.
+- **Notes and renames** (Notes tab, `re_annotate`, `re_annotations`): comments, renames and bookmarks stored per SHA-256, shown in disassembly, function lists and xrefs, and shared with the AI assistant and agents.
+- The AI assistant panel now creates its conversation on the first message, instead of when a file is opened.
+- New table `re_annotations` is created automatically.
+
+### Automation and AI control
+
+- **Documentation**: screenshots for background agents, endpoint coverage, API spec import, the race tester, Frida, crypto, the audit log, issue trackers and the agent harness in the README and the docs (taken with example data).
+- **Background agents** (Platform → Background agents): a **Verifier** gives findings an independent second opinion (confirmed, disputed or inconclusive), and a **Curator** saves lessons from finished tasks to target memory and drafts playbooks from confirmed findings. Drafts wait for approval. Each can run by hand, from Chat, or automatically for new findings and tasks (off by default).
+- **AI control of the platform**: new agent tools for harness settings, operator rules, harness events, evaluations, background jobs and playbook drafts, bound to the main and Auto agents. Agent changes are written to the audit log; tracker and CI tokens are never readable by agents.
+- **Endpoint coverage** (Programs → Endpoint coverage): `record_coverage` and `coverage_gaps` track which endpoint was tested for which bug class, with suggested classes from parameter names.
+- **API spec import**: OpenAPI 3, Swagger 2, Postman v2 and GraphQL into a task's endpoint assets, from a URL or a file (`import_api_spec`).
+- **Race tester**: Repeater → Race and `race_request` send up to 50 copies at once and group the responses.
+- **Frida scripts and crypto misuse**: new Reverse engineering tabs and the `re_frida` / `re_crypto` tools.
+- **Retest on deploy**: `POST /api/ci/tasks/{id}/retest` and its status endpoint, plus `retest_open_findings`.
+- **Issue trackers**: GitHub Issues and Jira from a finding, with status sync; a closed ticket marks the finding resolved or starts a retest.
+- **Audit log and evidence bundles** (Platform → Audit log): mutating API calls, agent changes and CI calls are recorded; a task can be packed into a zip with a signed SHA-256 manifest and verified later.
+- New tables `agent_jobs`, `playbook_drafts`, `endpoint_coverage`, `finding_tickets` and `audit_log` are created automatically. See `docs/automation.md`.
+
+### Engagement tools
+
+- **Target memory** (Recon → Target memory, `remember_target`, `recall_target`): lessons about a host or domain, added to planner and worker instructions of every later task whose assets match (parent domains included).
+- **Login macros** (Evidence → Login macros, `list_login_macros`, `run_login_macro`): login flows recorded from Traffic ("Save as login macro") with credentials replaced by placeholders, replayed through the proxy with value extraction; the session is saved to the task's test account.
+- **Secrets in traffic** (Traffic → Scan for secrets, `traffic_secrets`): API keys, cloud credentials, JWTs, private keys and passwords in recorded exchanges, masked and deduplicated.
+- **Client report**: two new export formats on Findings, a printable self-contained page (print to PDF) and Markdown, with a cover, an executive summary, scope, an overview table and one section per finding.
+- **CI hook**: CI tokens under System → Settings, `POST /api/ci/campaigns/{id}/launch` and `GET /api/ci/runs/{id}` with a pass / fail / pending verdict (`fail_on` sets the severity threshold). CI tokens work only on `/api/ci/`. See `docs/ci.md`.
+- **Queue on the Chat page**: messages sent while an agent replies wait in a visible queue; items can be removed one by one or all at once. Queues are stored in the database and resume after a restart.
+- New tables `conversation_queue`, `target_memory`, `login_macros` and `ci_tokens` are created automatically. See `docs/engagement-tools.md`.
+
 ### SAST / DAST correlation
 
 #### New features
