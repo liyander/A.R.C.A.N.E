@@ -2164,6 +2164,7 @@ export interface HarnessConfig {
   escalate_profile: number;
   escalate_on_stuck: boolean;
   escalate_on_rerun: boolean;
+  default_token_budget: number;
   auto_verify: boolean;
   verify_severity: "critical" | "high" | "medium" | "low";
   auto_lessons: boolean;

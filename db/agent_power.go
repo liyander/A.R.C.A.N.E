@@ -229,10 +229,12 @@ func (d *DB) MarkTaskBudgetTripped(ctx context.Context, taskID, used int64) erro
 	return err
 }
 
-// TaskTokensUsed sums every metered LLM token (input + output + cache) a task spent.
+// TaskTokensUsed sums every metered LLM token (input + output) a task spent.
+// input_tokens already includes the cached tokens, cache_read and cache_write are
+// a subset of it: adding them would count those tokens twice.
 func (d *DB) TaskTokensUsed(ctx context.Context, taskID int64) (int64, error) {
 	var n int64
-	err := d.QueryRowContext(ctx, `SELECT COALESCE(SUM(input_tokens + output_tokens + cache_read + cache_write),0)
+	err := d.QueryRowContext(ctx, `SELECT COALESCE(SUM(input_tokens + output_tokens),0)
 		FROM llm_usage WHERE task_id=$1`, itoa(taskID)).Scan(&n)
 	return n, err
 }

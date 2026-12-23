@@ -1,0 +1,128 @@
+Compile-time shapes of the Android 11 classes the helper calls, several of them
+hidden from the public SDK. They are not part of the built file: the real ones
+are on the device. Each class is written to its own file by build.sh.
+//// android/accessibilityservice/AccessibilityServiceInfo
+public class AccessibilityServiceInfo {
+  public static final int FLAG_INCLUDE_NOT_IMPORTANT_VIEWS = 2, FLAG_REPORT_VIEW_IDS = 16, FLAG_RETRIEVE_INTERACTIVE_WINDOWS = 64;
+  public int flags;
+}
+//// android/app/ActivityManager
+public class ActivityManager {
+  public static class StackInfo { public android.content.ComponentName topActivity; }
+}
+//// android/app/ActivityTaskManager
+public class ActivityTaskManager { public static native IActivityTaskManager getService(); }
+//// android/app/IActivityTaskManager
+public interface IActivityTaskManager { ActivityManager.StackInfo getFocusedStackInfo() throws android.os.RemoteException; }
+//// android/app/IUiAutomationConnection
+public interface IUiAutomationConnection { }
+//// android/app/UiAutomationConnection
+public final class UiAutomationConnection implements IUiAutomationConnection { public UiAutomationConnection() { } }
+//// android/app/UiAutomation
+public final class UiAutomation {
+  public static final int FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES = 1;
+  public UiAutomation(android.os.Looper l, IUiAutomationConnection c) { }
+  public native void connect(int flags);
+  public native void disconnect();
+  public native android.accessibilityservice.AccessibilityServiceInfo getServiceInfo();
+  public native void setServiceInfo(android.accessibilityservice.AccessibilityServiceInfo i);
+  public native java.util.List<android.view.accessibility.AccessibilityWindowInfo> getWindows();
+  public native android.view.accessibility.AccessibilityNodeInfo getRootInActiveWindow();
+}
+//// android/content/ClipData
+public class ClipData { public static native ClipData newPlainText(CharSequence label, CharSequence text); }
+//// android/content/ComponentName
+public final class ComponentName { public native String flattenToShortString(); }
+//// android/content/IClipboard
+public interface IClipboard {
+  void setPrimaryClip(ClipData c, String pkg, int user) throws android.os.RemoteException;
+  void clearPrimaryClip(String pkg, int user) throws android.os.RemoteException;
+  abstract class Stub { public static native IClipboard asInterface(android.os.IBinder b); }
+}
+//// android/graphics/Point
+public class Point { public int x, y; public Point() { } }
+//// android/graphics/Rect
+public final class Rect {
+  public int left, top, right, bottom;
+  public Rect() { }
+  public native int height();
+  public native boolean intersect(int l, int t, int r, int b);
+}
+//// android/hardware/display/DisplayManagerGlobal
+public final class DisplayManagerGlobal {
+  public static native DisplayManagerGlobal getInstance();
+  public native android.view.Display getRealDisplay(int id);
+}
+//// android/hardware/input/InputManager
+public final class InputManager {
+  public static final int INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH = 2;
+  public static native InputManager getInstance();
+  public native boolean injectInputEvent(android.view.InputEvent e, int mode);
+}
+//// android/os/HandlerThread
+public class HandlerThread extends Thread { public HandlerThread(String name) { } public native Looper getLooper(); }
+//// android/os/IBinder
+public interface IBinder { }
+//// android/os/Looper
+public final class Looper { }
+//// android/os/RemoteException
+public class RemoteException extends Exception { }
+//// android/os/ServiceManager
+public final class ServiceManager { public static native IBinder getService(String name); }
+//// android/os/SystemClock
+public final class SystemClock { public static native long uptimeMillis(); public static native void sleep(long ms); }
+//// android/util/Base64
+public class Base64 { public static final int DEFAULT = 0; public static native byte[] decode(String s, int flags); }
+//// android/view/Display
+public final class Display { public native int getRotation(); public native void getRealSize(android.graphics.Point p); }
+//// android/view/InputDevice
+public final class InputDevice { public static final int SOURCE_KEYBOARD = 257; }
+//// android/view/InputEvent
+public abstract class InputEvent { }
+//// android/view/KeyCharacterMap
+public class KeyCharacterMap {
+  public static final int VIRTUAL_KEYBOARD = -1;
+  public static native KeyCharacterMap load(int device);
+  public native KeyEvent[] getEvents(char[] chars);
+}
+//// android/view/KeyEvent
+public class KeyEvent extends InputEvent {
+  public static final int ACTION_DOWN = 0, ACTION_UP = 1, KEYCODE_PASTE = 279;
+  public KeyEvent(long down, long at, int action, int code, int repeat, int meta, int device, int scan, int flags, int source) { }
+  public static native KeyEvent changeTimeRepeat(KeyEvent e, long at, int repeat);
+}
+//// android/view/accessibility/AccessibilityInteractionClient
+public final class AccessibilityInteractionClient {
+  public static native AccessibilityInteractionClient getInstance();
+  public native void clearCache();
+}
+//// android/view/accessibility/AccessibilityNodeInfo
+public class AccessibilityNodeInfo {
+  public native int getChildCount();
+  public native AccessibilityNodeInfo getChild(int i);
+  public native void getBoundsInScreen(android.graphics.Rect r);
+  public native CharSequence getText();
+  public native CharSequence getContentDescription();
+  public native CharSequence getHintText();
+  public native CharSequence getClassName();
+  public native CharSequence getPackageName();
+  public native String getViewIdResourceName();
+  public native boolean isShowingHintText();
+  public native boolean isVisibleToUser();
+  public native boolean isClickable();
+  public native boolean isLongClickable();
+  public native boolean isEditable();
+  public native boolean isScrollable();
+  public native boolean isCheckable();
+  public native boolean isChecked();
+  public native boolean isPassword();
+  public native boolean isEnabled();
+  public native boolean isFocused();
+}
+//// android/view/accessibility/AccessibilityWindowInfo
+public final class AccessibilityWindowInfo {
+  public static final int TYPE_APPLICATION = 1, TYPE_INPUT_METHOD = 2;
+  public native int getType();
+  public native void getBoundsInScreen(android.graphics.Rect r);
+  public native AccessibilityNodeInfo getRoot();
+}

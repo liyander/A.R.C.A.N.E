@@ -253,6 +253,21 @@ function SettingsCards() {
             >
               An intent that already ran once without finishing continues on the stronger model.
             </Toggle>
+            <div className="grid gap-1.5 border-t pt-4">
+              <Label htmlFor={`${uid}-budget`}>Token budget for new tasks</Label>
+              <Input
+                id={`${uid}-budget`}
+                type="number"
+                min={0}
+                step={100000}
+                value={cfg.default_token_budget}
+                onChange={(e) => set({ default_token_budget: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
+              />
+              <p className="text-muted-foreground text-xs">
+                Input plus output tokens. A task that reaches it pauses itself; change it per task on its Steer & budget
+                tab. 0 = no budget.
+              </p>
+            </div>
           </CardContent>
         </Card>
       </div>

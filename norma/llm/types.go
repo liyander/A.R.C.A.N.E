@@ -105,6 +105,9 @@ func (m Message) Text() string {
 }
 
 // Usage reports token accounting, including prompt-cache tokens (FR-03.8).
+// InputTokens is the whole input INCLUDING cached tokens; CacheReadTokens and
+// CacheWriteTokens are a subset of it. A total is therefore input + output:
+// adding the cache fields on top counts those tokens twice.
 type Usage struct {
 	InputTokens      int `json:"input_tokens"`
 	OutputTokens     int `json:"output_tokens"`
@@ -134,13 +137,26 @@ type CompletionRequest struct {
 	System []string
 	// DynamicBoundary is the index in System separating cacheable static prefix
 	// from per-request dynamic content; providers may set a cache breakpoint
-	// there (FR-02.2). 0 disables.
+	// there (FR-02.2). 0 = no split, the whole system prompt is one prefix.
 	DynamicBoundary int
-	Messages        []Message
-	Tools           []ToolSchema
-	MaxTokens       int
-	Temperature     *float64
-	Stop            []string
+	// CacheConversation says that this request is one step of a growing
+	// conversation: the next request repeats Messages and appends to them. A
+	// provider with explicit prompt caching then caches the conversation too.
+	// Leave it false for one-off calls (summaries, judges): writing a cache entry
+	// costs extra and nobody would read it.
+	CacheConversation bool
+	// CacheStableMessages, when > 0, is the number of leading Messages that will
+	// not be rewritten again although later ones may be (old tool results are
+	// being cleared). It gets a cache breakpoint of its own.
+	CacheStableMessages int
+	// CacheTailVolatile says that the messages after CacheStableMessages will
+	// probably be rewritten before the next request, so caching them is a waste.
+	CacheTailVolatile bool
+	Messages          []Message
+	Tools             []ToolSchema
+	MaxTokens         int
+	Temperature       *float64
+	Stop              []string
 	// Thinking overrides the provider's thinking mode for THIS request only:
 	// "" inherits Config.ThinkingType; "enabled"/"disabled" force that mode.
 	// Compaction's summary call sets "disabled" so the summarizer never spends

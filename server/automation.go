@@ -123,6 +123,7 @@ func (s *Server) automationTools() []actool.CoreTool {
 	tools = append(tools, s.pocTools()...)
 	tools = append(tools, s.pocAgentTools()...)
 	tools = append(tools, s.browserTools()...)
+	tools = append(tools, s.mobileTools()...)
 	return tools
 }
 
@@ -151,6 +152,7 @@ func (s *Server) seedAutomation() {
 	}
 	s.seedPoCAgent()
 	s.seedPilotAgent()
+	s.seedMobilePilot()
 }
 
 // seedJobAgent inserts an editable agent with its prompt once per database and

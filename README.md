@@ -44,6 +44,7 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 - **Blind-bug detection**: a built-in out-of-band callback server (`:8790`) catches blind SSRF, blind XSS, XXE and command injection.
 - **Attack-surface discovery**: JavaScript analysis for hidden endpoints, secrets and source maps, plus scheduled surface watches that alert on new endpoints.
 - **Reverse engineering**: static analysis of binaries, APKs and JARs (hardening, strings, functions, disassembly, Android manifests), cross-references, decompilation with jadx or Ghidra when installed, dependency CVEs, attack-surface export to a task, binary diff, and notes and renames shared with the agents. It works in the console and as agent tools, with an optional AI assistant that sees what you are looking at, uses your tasks, tools and skills, and queues your messages while it works.
+- **Mobile application testing**: upload an APK; agents read its code and test it on a built-in Android phone that you watch live, sign in to and can take over. Nothing extra to install: ARCANE manages the emulator itself.
 - **Memory between tasks**: lessons about a host (WAF behaviour, dead ends, what worked) are saved by agents and operators and given to every later task on that target.
 - **Session upkeep**: recorded login macros that agents replay to log in again when a session expires.
 - **Agent harness**: guards that stop repeated or failing tool calls and unrecorded "confirmed" claims, helper agents for noisy sub-jobs, automatic recall of playbooks and earlier findings, escalation to a stronger model mid-run, operator rules on every tool call, and an evaluation suite to measure changes.
@@ -65,6 +66,8 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 ## What's new
 
 - **New name and identity.** The project is now **A.R.C.A.N.E.**, with a new logo and favicon. The repository is [liyander/A.R.C.A.N.E.](https://github.com/liyander/A.R.C.A.N.E.) and the Go module is `github.com/liyander/A.R.C.A.N.E`.
+- **Mobile application testing.** Code analysis of an APK and live testing on ARCANE's own Android phone, with sign-in, two accounts, traffic, hooks and an attacker app for proof.
+- **Lower LLM cost.** Prompt caching for Claude over the whole conversation, budgets that count cached tokens once, and a default budget for new tasks.
 - **AI browser.** A persistent browser in the console with an AI copilot, a second account, DevTools, an element picker, recorded flows and run history. See [Browser, exploits and CVEs](docs/browser-and-exploits.md).
 - **Exploit server, proof clips, CVE lookup and remote access.** Agents host attacker pages, record a GIF of each browser exploit, check identified versions for CVEs, and the console can be reached through a Cloudflare tunnel. See [Browser, exploits and CVEs](docs/browser-and-exploits.md).
 - **AI PoC writer.** Each finding gets a script that is run against the target and marked reproduced or not. See [PoC scripts](docs/automation.md#poc-scripts).

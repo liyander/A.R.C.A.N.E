@@ -143,6 +143,7 @@ func run() int {
 	defer cancel()
 	_ = httpSrv.Shutdown(shutdownCtx)
 	srv.CloseBrowsers()
+	srv.CloseMobile()
 	server.StopRemoteAccess()
 	return code
 }

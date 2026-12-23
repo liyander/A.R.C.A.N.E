@@ -280,6 +280,12 @@ func idp(desc string) map[string]any {
 	return map[string]any{"type": "integer", "description": desc}
 }
 
+// intList is an id list inside a batch item schema (the top-level field of the
+// same name carries the description).
+func intList() map[string]any {
+	return map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}
+}
+
 func readTool(name, desc string, schema map[string]any, run func(context.Context, json.RawMessage) (actool.Result, error)) actool.CoreTool {
 	return actool.Build(actool.Spec{
 		Name: name, Description: desc, Schema: schema,
@@ -1099,7 +1105,7 @@ func (t *ToolSet) addIntent() actool.CoreTool {
 	return t.writeExpTool("add_intent", "Generate [exploration directions], write them to the frontier, and connect them into the exploration chain. An intent is an open exploration direction, not a fixed type — use summary to describe freely, in one sentence, what to explore/verify/exploit.\n"+
 		"★Prefer batching: put the multiple new directions selected in one round into the intents array and submit them at once (saves round-trips versus one call each). Returns an ids array of the same length and order as intents (failed items have id=0; details in errors). For a single item, omit intents and give a top-level summary directly.",
 		t.withAssignee(map[string]any{
-			"intents":    map[string]any{"type": "array", "description": "[Prefer this] Array of exploration directions to add, processed in order. Each element has the same fields as the top-level fields below (summary/asset_ids/parent_ids/priority). The returned ids has the same length and order as this array.", "items": map[string]any{"type": "object"}},
+			"intents":    map[string]any{"type": "array", "description": "[Prefer this] Array of exploration directions to add, processed in order. Each element has the same fields as the top-level fields below (summary/asset_ids/parent_ids/priority). The returned ids has the same length and order as this array.", "items": obj(map[string]any{"summary": str("One sentence: what to explore/verify + why"), "asset_ids": intList(), "parent_ids": intList(), "priority": intp("0-10, default 5")}, "summary")},
 			"summary":    str("[single] One sentence describing this exploration direction: what to do + why. Stating the direction clearly is enough; it doesn't depend on asset ids."),
 			"asset_ids":  map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "[Target asset ids] this direction will test/attack (**pass them whenever possible**; 0/1/many; these are asset ids returned by list_assets, not exploration node ids): which assets (sites/endpoints/parameters/hosts, etc.) this direction targets. Whenever the direction revolves around specific assets, be sure to pass them — this is the structured marker of \"which targets this exploration hits\", used for coverage deduplication and for connecting the intent into the asset chain. Leave empty only for purely global reconnaissance with genuinely no specific target asset."},
 			"parent_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Upstream anchor ids (optional; 0/1/many): which [confirmed facts/findings] this direction was synthesized from. **Only ids of existing fact/finding nodes are allowed, not intents/goals/hints** — intents must anchor on confirmed knowledge, finding-driven rather than planned out of thin air. If several facts jointly produce one new intent, pass several; for a brand-new top-level reconnaissance direction leave it empty (it will be attached automatically to the task's starting origin fact)."},
@@ -1374,7 +1380,7 @@ func (t *ToolSet) recordFact() actool.CoreTool {
 		"  · confidence = observed (seen directly in output) | inferred (deduced from symptoms).\n"+
 		"  · **Negative conclusions** (not injectable / port closed / no entry found, etc.) should only state \"observation + tentative reading\" — state what you actually saw; whether to abandon the direction is decided by the planner from the global picture. Always give evidence; if the techniques weren't exhausted or the evidence is weak (including probing only once, or 'looks like'), mark inferred; mark observed only when truly exhausted and seen directly.",
 		obj(map[string]any{
-			"facts":      map[string]any{"type": "array", "description": "[Use when there are several distinct conclusions] Array of facts; element fields are the same as the top-level fields below (summary/detail/evidence/confidence/intent_id/asset_ids); omit intent_id to use the top-level intent_id. The returned ids has the same length and order as this array.", "items": map[string]any{"type": "object"}},
+			"facts":      map[string]any{"type": "array", "description": "[Use when there are several distinct conclusions] Array of facts; element fields are the same as the top-level fields below (summary/detail/evidence/confidence/intent_id/asset_ids); omit intent_id to use the top-level intent_id. The returned ids has the same length and order as this array.", "items": obj(map[string]any{"summary": str("One summarizing sentence"), "detail": str("Related details"), "evidence": str("One line of key evidence"), "confidence": str("observed | inferred"), "intent_id": idp("Producing intent id (default: top-level intent_id)"), "asset_ids": intList()}, "summary")},
 			"summary":    str("[One summarizing sentence] for this exploration's conclusion (a summary of detail)"),
 			"intent_id":  idp("Id of the intent that produced this fact (the intent you picked up; in batch mode, the default for each item)"),
 			"detail":     str("Related details of this fact: put all the observed facts from this exploration here"),
@@ -1492,7 +1498,7 @@ func (t *ToolSet) setGoals() actool.CoreTool {
 			"★Prefer batching: put multiple goals into the goals array and submit them at once; returns ids of the same length and order (failed items have id=0; details in errors). For a single item, omit goals and give a top-level text directly.\n"+
 			"vulnclass is optional: the corresponding vulnerability class (e.g. SQLi/IDOR); leave empty for business-logic goals. Whether a goal is achieved is judged and marked met by the system; this tool only adds goals.",
 		obj(map[string]any{
-			"goals":     map[string]any{"type": "array", "description": "[Prefer this] Array of goals to add, processed in order. Each element: text (required, one independently verifiable final goal) + vulnclass (optional). The returned ids has the same length and order as this array.", "items": map[string]any{"type": "object"}},
+			"goals":     map[string]any{"type": "array", "description": "[Prefer this] Array of goals to add, processed in order. Each element: text (required, one independently verifiable final goal) + vulnclass (optional). The returned ids has the same length and order as this array.", "items": obj(map[string]any{"text": str("One independently verifiable final goal"), "vulnclass": str("Optional vulnerability class")}, "text")},
 			"text":      str("[single] One independently verifiable final goal"),
 			"vulnclass": str("[single] Corresponding vulnerability class (if clear), e.g. SQLi/IDOR; may be empty for business-logic goals"),
 		}),
@@ -1586,7 +1592,7 @@ func (t *ToolSet) setConstraints() actool.CoreTool {
 			"★Prefer batching: put several into the constraints array and submit them at once; returns ids of the same length and order (failed items have id=0; details in errors). For a single item, omit constraints and give top-level text/type directly.\n"+
 			"Only register constraints that are [explicitly stated] in the task goal/description; don't invent them. When unsure of the type, use deny (more conservative).",
 		obj(map[string]any{
-			"constraints": map[string]any{"type": "array", "description": "[Prefer this] Array of constraints to add, processed in order. Each element: text (required, one constraint) + type (allow|deny). The returned ids has the same length and order as this array.", "items": map[string]any{"type": "object"}},
+			"constraints": map[string]any{"type": "array", "description": "[Prefer this] Array of constraints to add, processed in order. Each element: text (required, one constraint) + type (allow|deny). The returned ids has the same length and order as this array.", "items": obj(map[string]any{"text": str("One operational constraint"), "type": str("allow or deny; defaults to deny")}, "text")},
 			"text":        str("[single] The content of one operational constraint"),
 			"type":        str("[single] allow or deny; defaults to deny"),
 		}),
@@ -1632,7 +1638,7 @@ func (t *ToolSet) addHint() actool.CoreTool {
 	return t.writeExpTool("add_hint", "Attach a strategic hint from the human/main agent to the exploration graph; the planner will read it the next time it generates intents.\n"+
 		"★Prefer batching: put several hints into the hints array and submit them at once (saves round-trips versus one call each). Returns an ids array of the same length and order as hints (failed items have id=0; details in errors). For a single item, omit hints and give a top-level text directly.",
 		obj(map[string]any{
-			"hints":        map[string]any{"type": "array", "description": "[Prefer this] Array of hints to add, processed in order. Each element has the same fields as the top-level fields below (text/asset_ids/traffic_refs). The returned ids has the same length and order as this array.", "items": obj(map[string]any{"text": str("Hint content"), "asset_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}, "traffic_refs": HintTrafficSchema()})},
+			"hints":        map[string]any{"type": "array", "description": "[Prefer this] Array of hints to add, processed in order. Each element has the same fields as the top-level fields below (text/asset_ids/traffic_refs). The returned ids has the same length and order as this array.", "items": obj(map[string]any{"text": str("Hint content"), "asset_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}, "traffic_refs": HintTrafficSchema()}, "text")},
 			"text":         str("[single] Hint content, e.g. 'focus on post-authentication endpoints'"),
 			"traffic_refs": HintTrafficSchema(),
 			"asset_ids":    map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Anchored asset ids (optional; 0/1/many)"},

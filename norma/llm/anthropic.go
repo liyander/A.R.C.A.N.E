@@ -6,10 +6,17 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"log"
 	"net/http"
+	"strings"
+	"sync/atomic"
 )
 
-type anthropicProvider struct{ cfg Config }
+type anthropicProvider struct {
+	cfg Config
+	// cacheRefused is set once the endpoint turned out to reject cache_control.
+	cacheRefused atomic.Bool
+}
 
 type anthropicSystemBlock struct {
 	Type         string         `json:"type"`
@@ -20,7 +27,7 @@ type anthropicSystemBlock struct {
 type anthropicReq struct {
 	Model         string                 `json:"model"`
 	System        []anthropicSystemBlock `json:"system,omitempty"`
-	Messages      []Message              `json:"messages"`
+	Messages      []anthropicMessage     `json:"messages"`
 	Tools         []anthropicTool        `json:"tools,omitempty"`
 	MaxTokens     int                    `json:"max_tokens"`
 	Temperature   *float64               `json:"temperature,omitempty"`
@@ -45,6 +52,8 @@ type anthropicTool struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"input_schema"`
+
+	CacheControl map[string]any `json:"cache_control,omitempty"`
 }
 
 func (p *anthropicProvider) buildBody(req CompletionRequest, stream bool) ([]byte, error) {
@@ -64,7 +73,7 @@ func (p *anthropicProvider) buildBody(req CompletionRequest, stream bool) ([]byt
 	}
 	body := anthropicReq{
 		Model:         p.cfg.Model,
-		Messages:      mergeAdjacentSameRole(filterThinkingBlocks(req.Messages, thinkingEnabled)),
+		Messages:      toAnthropicMessages(mergeAdjacentSameRole(filterThinkingBlocks(req.Messages, thinkingEnabled))),
 		MaxTokens:     maxTok,
 		Temperature:   req.Temperature,
 		StopSequences: req.Stop,
@@ -73,6 +82,15 @@ func (p *anthropicProvider) buildBody(req CompletionRequest, stream bool) ([]byt
 	}
 	for _, t := range req.Tools {
 		body.Tools = append(body.Tools, anthropicTool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
+	}
+	if p.cachingOn() {
+		stable := 0
+		if n := req.CacheStableMessages; n > 0 && n <= len(req.Messages) {
+			for _, m := range filterThinkingBlocks(req.Messages[:n], thinkingEnabled) {
+				stable += len(m.Content)
+			}
+		}
+		markCacheBreakpoints(&body, req.CacheConversation, stable, req.CacheTailVolatile)
 	}
 	if thinkingType != "" {
 		body.Thinking = &anthropicThinking{Type: thinkingType}
@@ -83,41 +101,73 @@ func (p *anthropicProvider) buildBody(req CompletionRequest, stream bool) ([]byt
 	return json.Marshal(body)
 }
 
-// buildAnthropicSystem splits the system prompt at DynamicBoundary, placing a
-// cache breakpoint on the static prefix (FR-02.2).
+// buildAnthropicSystem splits the system prompt at DynamicBoundary, so that the
+// static prefix is a block of its own and can carry a cache breakpoint
+// (FR-02.2). The first block is always the static one.
 func buildAnthropicSystem(req CompletionRequest) []anthropicSystemBlock {
 	if len(req.System) == 0 {
 		return nil
 	}
 	b := req.DynamicBoundary
-	if b <= 0 {
-		// No boundary set → no cache breakpoint.
+	if b <= 0 || b >= len(req.System) {
 		return []anthropicSystemBlock{{Type: "text", Text: joinSystem(req.System)}}
 	}
-	if b >= len(req.System) {
-		// Boundary at/after the end → the whole system prompt is static; cache it
-		// all in one block (an all-static prompt should still be cacheable).
-		return []anthropicSystemBlock{{Type: "text", Text: joinSystem(req.System), CacheControl: map[string]any{"type": "ephemeral"}}}
-	}
 	return []anthropicSystemBlock{
-		{Type: "text", Text: joinSystem(req.System[:b]), CacheControl: map[string]any{"type": "ephemeral"}},
+		{Type: "text", Text: joinSystem(req.System[:b])},
 		{Type: "text", Text: joinSystem(req.System[b:])},
 	}
 }
 
-func (p *anthropicProvider) Stream(ctx context.Context, req CompletionRequest) iter.Seq2[StreamEvent, error] {
-	return func(yield func(StreamEvent, error) bool) {
-		body, err := p.buildBody(req, true)
+// send posts one request. Some Anthropic-compatible endpoints reject the
+// cache_control field; the request is then repeated once without markers, and
+// if that works the provider stops sending them.
+func (p *anthropicProvider) send(ctx context.Context, req CompletionRequest, stream bool) (*http.Response, error) {
+	accept := "application/json"
+	if stream {
+		accept = "text/event-stream"
+	}
+	post := func(p *anthropicProvider) (*http.Response, error) {
+		body, err := p.buildBody(req, stream)
 		if err != nil {
-			yield(StreamEvent{}, err)
-			return
+			return nil, err
 		}
-		resp, err := doStream(ctx, p.cfg, p.cfg.BaseURL+"/v1/messages", body, func(r *http.Request) {
+		return doStream(ctx, p.cfg, p.cfg.BaseURL+"/v1/messages", body, func(r *http.Request) {
 			r.Header.Set("content-type", "application/json")
 			r.Header.Set("x-api-key", p.cfg.APIKey)
 			r.Header.Set("anthropic-version", p.cfg.APIVersion)
-			r.Header.Set("accept", "text/event-stream")
+			r.Header.Set("accept", accept)
 		}, "anthropic")
+	}
+	resp, err := post(p)
+	if err == nil || !p.cachingOn() || !refusesCacheControl(err) {
+		return resp, err
+	}
+	plain := &anthropicProvider{cfg: p.cfg}
+	plain.cfg.DisablePromptCache = true
+	resp, plainErr := post(plain)
+	if plainErr != nil {
+		return nil, err
+	}
+	if !p.cacheRefused.Swap(true) {
+		log.Printf("[llm] %s rejects cache_control, prompt caching is off for it", p.cfg.BaseURL)
+	}
+	return resp, nil
+}
+
+func (p *anthropicProvider) cachingOn() bool {
+	return !p.cfg.DisablePromptCache && !p.cacheRefused.Load()
+}
+
+// refusesCacheControl reports whether err is a rejected request that names the
+// cache_control field.
+func refusesCacheControl(err error) bool {
+	s := err.Error()
+	return (strings.Contains(s, "status 400") || strings.Contains(s, "status 422")) && strings.Contains(s, "cache_control")
+}
+
+func (p *anthropicProvider) Stream(ctx context.Context, req CompletionRequest) iter.Seq2[StreamEvent, error] {
+	return func(yield func(StreamEvent, error) bool) {
+		resp, err := p.send(ctx, req, true)
 		if err != nil {
 			yield(StreamEvent{}, err)
 			return
@@ -155,16 +205,7 @@ func (p *anthropicProvider) Stream(ctx context.Context, req CompletionRequest) i
 // parses the single JSON response from /v1/messages into a full assistant
 // Message, returning it with the stop reason and normalized usage.
 func (p *anthropicProvider) Complete(ctx context.Context, req CompletionRequest) (Message, string, Usage, error) {
-	body, err := p.buildBody(req, false)
-	if err != nil {
-		return Message{}, "", Usage{}, err
-	}
-	resp, err := doStream(ctx, p.cfg, p.cfg.BaseURL+"/v1/messages", body, func(r *http.Request) {
-		r.Header.Set("content-type", "application/json")
-		r.Header.Set("x-api-key", p.cfg.APIKey)
-		r.Header.Set("anthropic-version", p.cfg.APIVersion)
-		r.Header.Set("accept", "application/json")
-	}, "anthropic")
+	resp, err := p.send(ctx, req, false)
 	if err != nil {
 		return Message{}, "", Usage{}, err
 	}

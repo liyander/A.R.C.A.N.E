@@ -39,6 +39,7 @@ import {
   ShieldCheck,
   ShieldEllipsis,
   ShieldX,
+  Smartphone,
   Sparkles,
   Swords,
   Target,
@@ -97,6 +98,7 @@ export const sidebarItems: NavGroup[] = [
       { id: "reverse", title: "Reverse engineering", url: "/function/reverse", icon: Binary },
       { id: "chat", title: "Chat", url: "/chat", icon: MessageSquare },
       { id: "ai-browser", title: "AI browser", url: "/function/ai-browser", icon: Globe },
+      { id: "mobile", title: "Mobile app testing", url: "/function/mobile", icon: Smartphone },
     ],
   },
   {

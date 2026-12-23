@@ -470,6 +470,9 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	sysBody += hintBlock(ts)           // operator hints (if any): advice, re-read every round
 	sysBody += memoryBlock(ts)         // shared target memory from earlier tasks
 	sysBody += recallBlock(ts, intent) // playbooks and earlier findings that match this intent
+	if TaskPrompt != nil {
+		sysBody += TaskPrompt(taskID, "worker") // what the host knows about this kind of task
+	}
 	// intent block → intent-anchored asset block → start instruction, appended in order to the tail of system (same appending method as constraintBlock).
 	sysBody += renderIntentTask(intent)
 	if as != nil {

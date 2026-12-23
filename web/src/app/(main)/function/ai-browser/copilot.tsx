@@ -20,16 +20,37 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import type { Activity, Conversation } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { startVisiblePolling } from "@/lib/visible-polling";
 
-const AGENT = "browserpilot";
-const STORE = "artex.aiBrowser.conversation";
+/** What makes a copilot another page's copilot. Without one it is the AI browser's. */
+export interface CopilotProfile {
+  /** Built-in agent the conversation belongs to. */
+  agent: string;
+  /** Where this browser remembers the open conversation. */
+  store: string;
+  /** Title of a new conversation, until the first message names it. */
+  title: string;
+  intro: string;
+  starters: string[];
+  placeholder: string;
+  /** Agent-only text sent with each message: what the operator is looking at. */
+  context: () => string;
+}
 
-const STARTERS = [
-  "Map this application: pages, forms, inputs and what each one does.",
-  "Test the inputs on this page for XSS and injection.",
-  "Check this page for clickjacking, CSRF and missing security headers.",
-  "Look for access-control problems in what this account can reach.",
-];
+const BROWSER: Omit<CopilotProfile, "context"> = {
+  agent: "browserpilot",
+  store: "artex.aiBrowser.conversation",
+  title: "AI browser",
+  intro:
+    "Ask the copilot to explore or test the page you have open. It drives this browser; you see every step and can take over at any time.",
+  starters: [
+    "Map this application: pages, forms, inputs and what each one does.",
+    "Test the inputs on this page for XSS and injection.",
+    "Check this page for clickjacking, CSRF and missing security headers.",
+    "Look for access-control problems in what this account can reach.",
+  ],
+  placeholder: "Ask the copilot to test this page…",
+};
 
 type Row = { seq: number; kind: string; text: string; tool?: string; error?: boolean };
 
@@ -59,10 +80,12 @@ function when(iso: string) {
 
 /** Previous copilot runs, newest first: open one to read or continue it. */
 function History({
+  agent,
   current,
   onOpen,
   onBack,
 }: {
+  agent: string;
   current: number | null;
   onOpen: (id: number) => void;
   onBack: () => void;
@@ -74,12 +97,12 @@ function History({
       .then((cs) =>
         setItems(
           cs
-            .filter((c) => c.agent_key === AGENT)
+            .filter((c) => c.agent_key === agent)
             .sort((a, b) => (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at)),
         ),
       )
       .catch((e: Error) => toast.error(e.message));
-  }, []);
+  }, [agent]);
   React.useEffect(load, [load]);
 
   const remove = async (c: Conversation) => {
@@ -129,17 +152,34 @@ function History({
   );
 }
 
-/** The copilot: a chat with the browser agent, which drives the tab the operator is looking at. */
+/**
+ * The copilot: a chat with the browser agent, which drives the tab the operator is looking at.
+ * With a `profile` it is the same chat for another page and agent, and checks for new
+ * steps only while the page is visible, less often when the agent is idle.
+ */
 export function Copilot({
-  pageUrl,
-  tabName,
+  pageUrl = "",
+  tabName = "",
   prefill,
+  profile,
+  actions,
+  onRunning,
 }: {
-  pageUrl: string;
-  tabName: string;
+  pageUrl?: string;
+  tabName?: string;
   /** Text to put in the message box (for example a picked element); n changes on each new one. */
   prefill?: { text: string; n: number };
+  profile?: CopilotProfile;
+  /** Extra buttons at the end of the header. */
+  actions?: React.ReactNode;
+  onRunning?: (running: boolean) => void;
 }) {
+  const custom = profile !== undefined;
+  const use: CopilotProfile = profile ?? {
+    ...BROWSER,
+    context: () => (pageUrl ? `The operator is looking at ${tabName}: ${pageUrl}` : "No page is open yet."),
+  };
+  const { agent, store } = use;
   const [convId, setConvId] = React.useState<number | null>(null);
   const [rows, setRows] = React.useState<Row[]>([]);
   const [running, setRunning] = React.useState(false);
@@ -157,9 +197,15 @@ export function Copilot({
   const bottom = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    const saved = Number(window.localStorage.getItem(STORE) || 0);
+    const saved = Number(window.localStorage.getItem(store) || 0);
     if (saved) setConvId(saved);
-  }, []);
+  }, [store]);
+
+  const runningRef = React.useRef(false);
+  React.useEffect(() => {
+    runningRef.current = running;
+    onRunning?.(running);
+  }, [running, onRunning]);
 
   const ingest = React.useCallback(async (id: number, items: Activity[]) => {
     const out: Row[] = [];
@@ -197,26 +243,43 @@ export function Copilot({
         setRunning(r.running);
       } catch (e) {
         if (!stop && String((e as Error).message).includes("404")) {
-          window.localStorage.removeItem(STORE);
+          window.localStorage.removeItem(store);
           setConvId(null);
         }
       }
     };
+    if (custom) {
+      let idle = 0;
+      const stopPolling = startVisiblePolling(async () => {
+        if (runningRef.current || idle++ % 4 === 0) await tick();
+      }, 1500);
+      return () => {
+        stop = true;
+        stopPolling();
+      };
+    }
     void tick();
     const t = window.setInterval(() => void tick(), 1500);
     return () => {
       stop = true;
       window.clearInterval(t);
     };
-  }, [convId, ingest]);
+  }, [convId, ingest, custom, store]);
 
   const shown = rows.length + (running ? 1 : 0);
   React.useEffect(() => {
-    if (shown > 0) bottom.current?.scrollIntoView({ block: "end" });
-  }, [shown]);
+    const end = bottom.current;
+    if (shown === 0 || !end) return;
+    if (custom && end.parentElement) {
+      // Only the chat scrolls: the page around it may be showing something else.
+      end.parentElement.scrollTop = end.parentElement.scrollHeight;
+    } else {
+      end.scrollIntoView({ block: "end" });
+    }
+  }, [shown, custom]);
 
   const open = (id: number) => {
-    window.localStorage.setItem(STORE, String(id));
+    window.localStorage.setItem(store, String(id));
     details.current.clear();
     setRunning(false);
     setConvId(id);
@@ -225,8 +288,8 @@ export function Copilot({
 
   const newChat = async () => {
     try {
-      const c = await api.createConversation(AGENT, "AI browser");
-      window.localStorage.setItem(STORE, String(c.id));
+      const c = await api.createConversation(agent, use.title);
+      window.localStorage.setItem(store, String(c.id));
       details.current.clear();
       setConvId(c.id);
       setShowHistory(false);
@@ -252,7 +315,7 @@ export function Copilot({
     try {
       await api.sendConversationMessage(id, msg, undefined, {
         queue: true,
-        context: pageUrl ? `The operator is looking at ${tabName}: ${pageUrl}` : "No page is open yet.",
+        context: use.context(),
       });
       setRunning(true);
     } catch (e) {
@@ -288,20 +351,18 @@ export function Copilot({
           <Button variant="ghost" size="sm" onClick={() => void newChat()} disabled={running}>
             <PlusIcon className="size-4" /> New chat
           </Button>
+          {actions}
         </div>
       </div>
       {showHistory ? (
-        <History current={convId} onOpen={open} onBack={() => setShowHistory(false)} />
+        <History agent={agent} current={convId} onOpen={open} onBack={() => setShowHistory(false)} />
       ) : (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-sm">
           {rows.length === 0 && (
             <div className="space-y-3">
-              <p className="text-muted-foreground">
-                Ask the copilot to explore or test the page you have open. It drives this browser; you see every step
-                and can take over at any time.
-              </p>
+              <p className="text-muted-foreground">{use.intro}</p>
               <div className="space-y-1.5">
-                {STARTERS.map((s) => (
+                {use.starters.map((s) => (
                   <button
                     type="button"
                     key={s}
@@ -360,7 +421,7 @@ export function Copilot({
               void send(draft);
             }
           }}
-          placeholder="Ask the copilot to test this page…"
+          placeholder={use.placeholder}
           className="min-h-20 resize-none text-sm"
         />
         <div className="flex justify-end gap-2">

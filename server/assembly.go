@@ -211,6 +211,7 @@ func seedPrompts(pg *db.DB) {
 // and default input params get injected. MCP/skill/host tools have no row and pass through.
 func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 	agent.FindingTrafficBindingEnabled = func() bool { return pg.GetBool(settingAgentTrafficBinding, false) }
+	installToolRepairPolicy(pg)
 	// Seed the built-in domain tools (first-insert only; DO NOTHING preserves edits).
 	// No startup prune: rows we didn't seed are left alone so future user-defined
 	// custom tools (system=false, added via the UI) survive restarts.
@@ -252,14 +253,17 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 			if len(row.Schema) > 0 {
 				_ = json.Unmarshal(row.Schema, &schema)
 			}
+			// Item schemas and required lists added in code after the row was
+			// seeded (SeedTool is first-insert-only) are filled in, in memory.
+			schema = mergeSchemaStructure(schema, t.InputSchema())
 			return meterTool(agent.DecorateTool(t, row.Description, schema), pg, row.Key, agentKey, runInfo)
 		}
 		out := tools[:0:0]
 		for _, t := range tools {
 			row, known := byKey[t.Name()]
 			if !known { // MCP/skill/host tool: no row → untouched
-				if agentKey == pilotAgentKey && requiresTaskID(t) {
-					continue // the AI browser copilot runs outside any task
+				if (agentKey == pilotAgentKey || agentKey == mobileCopilotKey) && requiresTaskID(t) {
+					continue // the copilots run outside any task
 				}
 				out = append(out, t)
 				continue

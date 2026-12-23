@@ -24,26 +24,46 @@ import (
 // surface. Context cancellation is never retried and interrupts the backoff.
 // Count comes from cfg.retries(), the wait between attempts from
 // cfg.retryDelay() (exponential by default, fixed when Config.RetryInterval is set).
+//
+// A Gate on ctx (see gate.go) takes over the pacing: it admits every attempt
+// and sees every response, and the limiter, cooldown wait and backoff sleeps
+// below give way to it.
 func doStream(ctx context.Context, cfg Config, url string, body []byte, setHeaders func(*http.Request), errPrefix string) (*http.Response, error) {
-	// Rate limit once per logical request (outside the retry loop, so retries do
-	// not consume additional tokens). Shared across all callers of this provider.
-	if err := cfg.limiter.Wait(ctx); err != nil {
-		return nil, err
-	}
 	coolKey := cooldownKey(url, cfg.APIKey)
-	if !waitCooldown(ctx, coolKey) {
-		return nil, ctx.Err()
+	gate := GateFrom(ctx)
+	if gate == nil {
+		// Rate limit once per logical request (outside the retry loop, so retries do
+		// not consume additional tokens). Shared across all callers of this provider.
+		if err := cfg.limiter.Wait(ctx); err != nil {
+			return nil, err
+		}
+		if !waitCooldown(ctx, coolKey) {
+			return nil, ctx.Err()
+		}
 	}
 	retries := cfg.retries()
+	var lastErr error // the previous attempt's failure, for a gate refusal to carry
 	for attempt := 0; ; attempt++ {
+		if gate != nil {
+			if err := gate.Admit(ctx, GateAttempt{Attempt: attempt, EndpointCooldown: cooldownRemaining(coolKey)}); err != nil {
+				if lastErr != nil && ctx.Err() == nil {
+					return nil, fmt.Errorf("%w (last attempt: %w)", err, lastErr)
+				}
+				return nil, err
+			}
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
 		setHeaders(req)
 
+		sent := time.Now()
 		resp, err := cfg.HTTPClient.Do(req)
 		if err == nil && resp.StatusCode == http.StatusOK {
+			if gate != nil {
+				gate.Done(ctx, GateResult{Attempt: attempt, Status: http.StatusOK, Latency: time.Since(sent)})
+			}
 			return resp, nil
 		}
 
@@ -55,7 +75,7 @@ func doStream(ctx context.Context, cfg Config, url string, body []byte, setHeade
 			retryable = true
 		}
 		var data []byte
-		var hinted time.Duration
+		var hinted, rawHint time.Duration
 		if resp != nil {
 			data, _ = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 			resp.Body.Close()
@@ -64,17 +84,30 @@ func doStream(ctx context.Context, cfg Config, url string, body []byte, setHeade
 				// RetryInfo.retryDelay). Retrying sooner only burns the retry budget
 				// on more 429s, so wait that long — and make every other caller of
 				// the same endpoint and key wait too.
-				if hinted = serverRetryDelay(resp.Header, data); hinted > 0 {
+				rawHint = serverRetryHint(resp.Header, data)
+				if hinted = capRetryHint(rawHint); hinted > 0 {
 					setCooldown(coolKey, hinted)
 					log.Printf("[llm] %s: status %d, server asked to wait %s", url, resp.StatusCode, hinted.Round(time.Second))
 				}
 			}
 		}
-		if attempt >= retries || !retryable {
-			if err != nil {
-				return nil, err
+		paced := false
+		if gate != nil {
+			res := GateResult{Attempt: attempt, Err: err, RetryAfter: rawHint, Body: data, Latency: time.Since(sent)}
+			if resp != nil {
+				res.Status = resp.StatusCode
 			}
-			return nil, fmt.Errorf("%s: status %d: %s", errPrefix, resp.StatusCode, strings.TrimSpace(string(data)))
+			paced = gate.Done(ctx, res)
+		}
+		if err == nil {
+			err = fmt.Errorf("%s: status %d: %s", errPrefix, resp.StatusCode, strings.TrimSpace(string(data)))
+		}
+		if attempt >= retries || !retryable {
+			return nil, err
+		}
+		lastErr = err
+		if paced {
+			continue // the gate's next Admit waits out the limit; don't wait twice
 		}
 		wait := cfg.retryDelay(attempt)
 		if hinted > wait {
@@ -129,12 +162,37 @@ func backoffSleep(ctx context.Context, d time.Duration) bool {
 // a worker for an hour; a longer quota window surfaces as an error instead.
 const maxServerRetryDelay = 90 * time.Second
 
-var retryDelayRe = regexp.MustCompile(`"retryDelay"\s*:\s*"([0-9.]+)s"`)
+var (
+	retryDelayRe = regexp.MustCompile(`"retryDelay"\s*:\s*"([0-9.]+)s"`)
+	// retryInRe matches the wait spelled out in an error message: Google's
+	// "Please retry in 3.48s", OpenAI's and Groq's "Please try again in 1m30.5s"
+	// or "in 20ms", and the worded "retry in 20 seconds".
+	retryInRe = regexp.MustCompile(`(?i)(?:retry|try again)(?: after| in)\s+((?:[0-9]+(?:\.[0-9]+)?(?:ms|h|m|s))+|[0-9]+(?:\.[0-9]+)?\s*(?:milliseconds?|seconds?|secs?|minutes?|mins?|hours?))\b`)
+)
 
-// serverRetryDelay reads how long the server asked us to wait: the Retry-After
-// header (seconds or an HTTP date) or, for Google's APIs, RetryInfo.retryDelay
-// in the error body. 0 when there is no usable hint.
+// serverRetryDelay reads how long the server asked us to wait (see
+// serverRetryHint), capped at maxServerRetryDelay and padded to land just after
+// the window reopens. 0 when there is no usable hint.
 func serverRetryDelay(h http.Header, body []byte) time.Duration {
+	return capRetryHint(serverRetryHint(h, body))
+}
+
+// capRetryHint turns a raw server hint into the wait the retry loop uses.
+func capRetryHint(d time.Duration) time.Duration {
+	if d <= 0 {
+		return 0
+	}
+	if d > maxServerRetryDelay {
+		d = maxServerRetryDelay
+	}
+	return d + 250*time.Millisecond // land just after the window reopens
+}
+
+// serverRetryHint reads how long the server asked us to wait, uncapped: the
+// Retry-After header (seconds or an HTTP date), Google's RetryInfo.retryDelay in
+// the error body, or a wait spelled out in the message ("retry in 3.2s").
+// 0 when there is no usable hint.
+func serverRetryHint(h http.Header, body []byte) time.Duration {
 	var d time.Duration
 	if v := strings.TrimSpace(h.Get("Retry-After")); v != "" {
 		if secs, err := strconv.ParseFloat(v, 64); err == nil {
@@ -151,12 +209,42 @@ func serverRetryDelay(h http.Header, body []byte) time.Duration {
 		}
 	}
 	if d <= 0 {
+		d = retryInMessage(string(body))
+	}
+	if d <= 0 {
 		return 0
 	}
-	if d > maxServerRetryDelay {
-		d = maxServerRetryDelay
+	return d
+}
+
+// retryInMessage parses a wait spelled out in an error message; 0 when none.
+func retryInMessage(s string) time.Duration {
+	m := retryInRe.FindStringSubmatch(s)
+	if m == nil {
+		return 0
 	}
-	return d + 250*time.Millisecond // land just after the window reopens
+	v := strings.ToLower(strings.TrimSpace(m[1]))
+	if d, err := time.ParseDuration(v); err == nil {
+		return d
+	}
+	i := strings.IndexFunc(v, func(r rune) bool { return (r < '0' || r > '9') && r != '.' })
+	if i <= 0 {
+		return 0
+	}
+	n, err := strconv.ParseFloat(v[:i], 64)
+	if err != nil {
+		return 0
+	}
+	unit := time.Second
+	switch w := strings.TrimSpace(v[i:]); {
+	case strings.HasPrefix(w, "ms"), strings.HasPrefix(w, "milli"):
+		unit = time.Millisecond
+	case strings.HasPrefix(w, "m"):
+		unit = time.Minute
+	case strings.HasPrefix(w, "h"):
+		unit = time.Hour
+	}
+	return time.Duration(n * float64(unit))
 }
 
 // Cooldowns are shared by every request to the same endpoint with the same key,
@@ -183,10 +271,29 @@ func setCooldown(key string, d time.Duration) {
 
 // waitCooldown blocks until the key's cooldown has passed. False if ctx ended.
 func waitCooldown(ctx context.Context, key string) bool {
+	return backoffSleep(ctx, cooldownRemaining(key))
+}
+
+// cooldownRemaining is how much longer the key's cooldown runs (0 = none).
+func cooldownRemaining(key string) time.Duration {
 	cooldownMu.Lock()
 	until := cooldowns[key]
 	cooldownMu.Unlock()
-	return backoffSleep(ctx, time.Until(until))
+	if d := time.Until(until); d > 0 {
+		return d
+	}
+	return 0
+}
+
+// endpointPath is the request path a provider of this format posts to.
+func endpointPath(format Format) string {
+	switch format {
+	case FormatAnthropic:
+		return "/v1/messages"
+	case FormatOpenAIResponses:
+		return "/responses"
+	}
+	return "/chat/completions"
 }
 
 // CooldownRemaining reports how much longer requests to this endpoint and key
@@ -194,18 +301,13 @@ func waitCooldown(ctx context.Context, key string) bool {
 // they are not). Callers with another model available can use it to route around
 // a rate-limited provider instead of waiting.
 func CooldownRemaining(format Format, baseURL, apiKey string) time.Duration {
-	path := "/chat/completions"
-	switch format {
-	case FormatAnthropic:
-		path = "/v1/messages"
-	case FormatOpenAIResponses:
-		path = "/responses"
-	}
+	return cooldownRemaining(cooldownKey(baseURL+endpointPath(format), apiKey))
+}
+
+// ClearCooldown drops the cooldown of this endpoint and key, so the next request
+// goes out at once (an operator's "reset" after fixing the account).
+func ClearCooldown(format Format, baseURL, apiKey string) {
 	cooldownMu.Lock()
-	until := cooldowns[cooldownKey(baseURL+path, apiKey)]
+	delete(cooldowns, cooldownKey(baseURL+endpointPath(format), apiKey))
 	cooldownMu.Unlock()
-	if d := time.Until(until); d > 0 {
-		return d
-	}
-	return 0
 }

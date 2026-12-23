@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/liyander/A.R.C.A.N.E/norma/llm"
 	"github.com/liyander/A.R.C.A.N.E/norma/permission"
 )
 
@@ -263,10 +264,15 @@ func NewExecuteExtraTool(reg *Registry, unlock *UnlockSet) CoreTool {
 			if len(params) == 0 {
 				params = json.RawMessage("{}")
 			}
-			if err := ValidateInput(t.InputSchema(), params); err != nil {
+			fixed, reps, err := PrepareInput(ctx, args.ToolName, t.InputSchema(), params)
+			if err != nil {
 				return Errorf("Error: invalid params for " + args.ToolName + ": " + err.Error()), nil
 			}
-			return t.Call(ctx, params, tc)
+			res, err := t.Call(ctx, fixed, tc)
+			if err == nil && len(reps) > 0 {
+				res.Content = append(res.Content, llm.TextBlock(RepairNote(reps)))
+			}
+			return res, err
 		},
 	})
 }

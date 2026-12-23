@@ -416,6 +416,28 @@ func (p *openaiProvider) Complete(ctx context.Context, req CompletionRequest) (M
 	}
 }
 
+// oaUsage is the usage object of the Chat Completions API. The cached part of
+// prompt_tokens has three spellings: OpenAI's prompt_tokens_details, DeepSeek's
+// prompt_cache_hit_tokens and a plain cached_tokens (Moonshot).
+type oaUsage struct {
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	PromptTokensDetails struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+	PromptCacheHitTokens int `json:"prompt_cache_hit_tokens"`
+	CachedTokens         int `json:"cached_tokens"`
+}
+
+func (u oaUsage) norm() Usage {
+	return Usage{
+		InputTokens:  u.PromptTokens,
+		OutputTokens: u.CompletionTokens,
+		// max, not a sum: an endpoint may report the same tokens under two names.
+		CacheReadTokens: max(u.PromptTokensDetails.CachedTokens, u.PromptCacheHitTokens, u.CachedTokens),
+	}
+}
+
 // parseOpenAIResponse decodes a non-streaming Chat Completions response body into
 // the neutral Message model. reasoning_content/reasoning (a reasoning model's
 // thinking) is mapped to a thinking block; content to a text block; tool_calls to
@@ -433,13 +455,7 @@ func parseOpenAIResponse(raw []byte) (Message, string, Usage, error) {
 			} `json:"message"`
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
-		Usage *struct {
-			PromptTokens        int `json:"prompt_tokens"`
-			CompletionTokens    int `json:"completion_tokens"`
-			PromptTokensDetails struct {
-				CachedTokens int `json:"cached_tokens"`
-			} `json:"prompt_tokens_details"`
-		} `json:"usage"`
+		Usage *oaUsage `json:"usage"`
 		Error *struct {
 			Message string `json:"message"`
 			Type    string `json:"type"`
@@ -453,11 +469,7 @@ func parseOpenAIResponse(raw []byte) (Message, string, Usage, error) {
 	}
 	var usage Usage
 	if r.Usage != nil {
-		usage = Usage{
-			InputTokens:     r.Usage.PromptTokens,
-			OutputTokens:    r.Usage.CompletionTokens,
-			CacheReadTokens: r.Usage.PromptTokensDetails.CachedTokens,
-		}
+		usage = r.Usage.norm()
 	}
 	if len(r.Choices) == 0 {
 		return Message{}, "", usage, fmt.Errorf("openai: empty response (no choices; body: %s)", truncate(string(raw), 500))
@@ -523,19 +535,13 @@ func parseOpenAIFrame(data string, started map[int]bool) (evs []StreamEvent, sto
 			} `json:"delta"`
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
-		Usage *struct {
-			PromptTokens        int `json:"prompt_tokens"`
-			CompletionTokens    int `json:"completion_tokens"`
-			PromptTokensDetails struct {
-				CachedTokens int `json:"cached_tokens"`
-			} `json:"prompt_tokens_details"`
-		} `json:"usage"`
+		Usage *oaUsage `json:"usage"`
 	}
 	if err := json.Unmarshal([]byte(data), &f); err != nil {
 		return nil, "", Usage{}, false
 	}
 	if f.Usage != nil {
-		usage = Usage{InputTokens: f.Usage.PromptTokens, OutputTokens: f.Usage.CompletionTokens, CacheReadTokens: f.Usage.PromptTokensDetails.CachedTokens}
+		usage = f.Usage.norm()
 		hasUsage = true
 	}
 	if len(f.Choices) == 0 {

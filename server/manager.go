@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -387,6 +388,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	}
 	if err := pg.EnsurePoCTables(); err != nil {
 		log.Printf("[poc] create tables: %v", err)
+	}
+	if err := pg.EnsureMobileTables(); err != nil {
+		log.Printf("[mobile] create tables: %v", err)
 	}
 	agent.SetHarnessConfigSource(func() agent.HarnessConfig { return harnessConfig(pg) })
 	if err := pg.EnsureHuntTables(); err != nil {
@@ -917,6 +921,11 @@ func (m *Manager) CreateTaskWithOptions(description, goal string, opts pgdb.Task
 	pt, err := m.pg.CreateTaskWithOptions(description, goal, opts)
 	if err != nil {
 		return nil, err
+	}
+	if n := harnessConfig(m.pg).DefaultTokenBudget; n > 0 {
+		if err := m.pg.SetTaskBudget(context.Background(), pt.ID, n); err != nil {
+			log.Printf("[budget] task #%d: default budget not set: %v", pt.ID, err)
+		}
 	}
 	t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor, m.pg)
 	m.mu.Lock()

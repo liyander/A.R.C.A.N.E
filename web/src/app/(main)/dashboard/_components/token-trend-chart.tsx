@@ -45,7 +45,14 @@ export default function TokenTrendChart({
             />
           }
         />
-        <Bar dataKey="input" stackId="1" fill="var(--color-input)" radius={[0, 0, 0, 0]} />
+        {/* input already includes the cached tokens, so stack only the uncached rest */}
+        <Bar
+          name="input"
+          dataKey={(d: { input: number; cacheRead: number }) => d.input - d.cacheRead}
+          stackId="1"
+          fill="var(--color-input)"
+          radius={[0, 0, 0, 0]}
+        />
         <Bar dataKey="output" stackId="1" fill="var(--color-output)" radius={[0, 0, 0, 0]} />
         <Bar dataKey="cacheRead" stackId="1" fill="var(--color-cacheRead)" radius={[4, 4, 0, 0]} />
       </BarChart>

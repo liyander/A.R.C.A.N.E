@@ -45,6 +45,7 @@ type Server struct {
 
 	skillDir  string // root directory for skill subdirectories
 	jwtKey    []byte // HS256 signing key loaded from / generated into dataDir/jwt.key
+	mobile    mobParts // mobile app testing: the managed device and its engines
 	authOnce  sync.Once
 	authGuard *authGuard
 
@@ -228,6 +229,10 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		wireAgentAugment(m.pg, s.skillDir, s.hostTools) // visible skills/MCP + traffic/orchestration host tools are assembled into the agent toolset
 		domainReg := buildDomainReg(m.Assets())
 		wireTools(m.pg, domainReg) // built-in tool table: filter per agent + override description/schema + inject defaults
+		resolve := agent.ToolResolve
+		agent.ToolResolve = func(ctx context.Context, agentKey string, tools []actool.CoreTool) []actool.CoreTool {
+			return s.mob().toolsFor(ctx, agent.RunInfoFrom(ctx).TaskID, resolve(ctx, agentKey, tools)) // a mobile task has its own set
+		}
 		seedPrompts(m.pg)          // seed the default prompt bodies of built-in agents into agent_prompts (only when empty)
 		s.seedOrchestrationTools() // P2 cross-task orchestration tools are seeded into the tools table (bindable per agent)
 		if err := s.seedFindingRetester(); err != nil {
@@ -263,7 +268,9 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	} else {
 		log.Printf("[engine] no LLM provider configured — engine idle until set via /api/llm or env")
 	}
+	agent.TaskPrompt = s.mob().taskBrief
 	s.restoreTaskRuntimes()
+	go s.mob().resumeAll() // analyses and assessments an earlier run left
 	go s.reconcileConcurrency()
 	s.startTaskArchiveWorker()
 	if m.pg != nil {
@@ -806,6 +813,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/browser/tabs/{id}/flow", s.browserFlowAPI)
 	mux.HandleFunc("POST /api/browser/tabs/{id}/input", s.browserInputAPI)
 	mux.HandleFunc("DELETE /api/browser/tabs/{id}", s.browserCloseAPI)
+	s.registerMobile(mux) // mobile app testing: the managed device, uploaded apps, assessments
 	mux.HandleFunc("GET /api/pocs", s.pocsAPI)
 	mux.HandleFunc("POST /api/pocs", s.pocsAPI)
 	mux.HandleFunc("POST /api/pocs/generate", s.pocGenerateAPI)

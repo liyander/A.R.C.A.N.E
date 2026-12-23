@@ -38,7 +38,7 @@ func (s *Server) toolSetHarnessConfig() actool.CoreTool {
 	return wrTool("set_harness_config",
 		"Change agent harness settings. Pass only the fields to change, e.g. {\"auto_verify\": true, \"verify_severity\": \"high\"}. "+
 			"Fields: loop_guard, loop_repeat, stuck_errors, stop_gate, subagents, subagent_max_turns, recall, escalate_profile (LLM profile id, 0 = off), "+
-			"escalate_on_stuck, escalate_on_rerun, auto_verify, verify_severity, auto_lessons, auto_playbooks, max_background_jobs. "+
+			"escalate_on_stuck, escalate_on_rerun, default_token_budget (tokens for every new task, 0 = none), auto_verify, verify_severity, auto_lessons, auto_playbooks, max_background_jobs. "+
 			"Background agents start LLM runs on their own: turn them on only when the operator asks.",
 		objSchema(map[string]any{"changes": map[string]any{"type": "object", "description": "Fields to change"}}, "changes"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {

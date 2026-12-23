@@ -45,3 +45,7 @@ func RunInfoFrom(ctx context.Context) RunInfo {
 	}
 	return RunInfo{}
 }
+
+// TaskPrompt, if set, returns text for the system prompt of a task's agents, such as
+// the app and the device of a mobile assessment. role is planner or worker.
+var TaskPrompt func(taskID int64, role string) string

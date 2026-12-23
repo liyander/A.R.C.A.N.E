@@ -410,6 +410,9 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 	}
 	sysBody += hintBlock(ts) // operator hints (if any): advice, re-read every round
 	sysBody += memoryBlock(ts) // shared target memory from earlier tasks
+	if TaskPrompt != nil {
+		sysBody += TaskPrompt(taskID, "planner") // what the host knows about this kind of task
+	}
 	if p.council != nil {
 		if members := p.council.Members(); len(members) > 0 {
 			sysBody += councilPlannerBlock(members, p.council.AgreedPlan(ctx))

@@ -38,10 +38,17 @@ func (l *loop) execOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo
 	// arguments and would rather repair a malformed call than have it rejected
 	// here, where the only possible answer is a generic error. The schema is
 	// still advertised to the model either way — see tool.Spec.RawInput.
+	//
+	// PrepareInput first applies the safe repairs (tool.RepairInput) to a call
+	// that would otherwise be rejected, so every tool of every agent gets them;
+	// a rejection carries the schema fragment and a corrected example.
+	var repairs []tool.Repair
 	if !acceptsRawInput(t) {
-		if err := tool.ValidateInput(t.InputSchema(), input); err != nil {
+		fixed, reps, err := tool.PrepareInput(l.ctx, use.Name, t.InputSchema(), input)
+		if err != nil {
 			return llm.ToolResultText(use.ID, "Error: invalid tool input: "+err.Error(), true), nil
 		}
+		input, repairs = fixed, reps
 	}
 
 	mode := l.in.PermissionMode
@@ -106,6 +113,9 @@ func (l *loop) execOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo
 	// output a tool already spilled/truncated carries a marker and is left
 	// untouched, so this never double-truncates or double-spills.
 	res = capOutput(tc, res)
+	if len(repairs) > 0 {
+		res.Content = append(res.Content, llm.TextBlock(tool.RepairNote(repairs)))
+	}
 
 	if l.in.Hooks != nil {
 		raw, _ := json.Marshal(res.Flatten())

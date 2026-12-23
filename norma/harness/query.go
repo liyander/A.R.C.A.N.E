@@ -153,6 +153,14 @@ type ContextView interface {
 	View(ctx context.Context, msgs []llm.Message) []llm.Message
 }
 
+// StablePrefixer is optionally implemented by a Compactor that rewrites old
+// messages in place. StablePrefix returns how many leading messages of the
+// request will not be rewritten again (0 = nothing was rewritten so far), so the
+// provider can keep that part cached while the rest still changes.
+type StablePrefixer interface {
+	StablePrefix(msgs []llm.Message) int
+}
+
 // Recorder receives conversation events for durable transcript persistence
 // (implemented in package transcript). RecordMessage fires once per new message
 // in birth order; usage carries the token delta attributed to that turn
@@ -242,6 +250,11 @@ type loop struct {
 	settling     bool
 	settleReason TerminalReason // the budget reason to finish with after wrap-up
 	settleTurn   int
+
+	// prompt-cache state: how far old messages had been rewritten at the last
+	// request, and whether that request had moved the mark.
+	stablePrefix int
+	stableMoved  bool
 
 	// recovery / continuation state
 	maxOutputTokensOverride      int
@@ -779,7 +792,18 @@ func (l *loop) requestMessages() []llm.Message {
 func (l *loop) streamAndExecute(schemas []llm.ToolSchema) (asst llm.Message, exec *streamExec, stopReason string, err error, consumerStopped, aborted bool) {
 	l.maybeInjectTodoReminder()
 	msgs := l.requestMessages()
+	stable := 0
+	if sp, ok := l.in.Compactor.(StablePrefixer); ok {
+		stable = sp.StablePrefix(msgs)
+	}
+	// Rewritten at two requests in a row: expect the same at the next one.
+	moved := stable > 0 && stable != l.stablePrefix
+	tailVolatile := moved && l.stableMoved
+	l.stablePrefix, l.stableMoved = stable, moved
 	if l.in.SystemReminder != "" {
+		if stable > 0 {
+			stable++
+		}
 		msgs = append([]llm.Message{llm.UserText(l.in.SystemReminder)}, msgs...)
 	}
 	req := llm.CompletionRequest{
@@ -789,6 +813,10 @@ func (l *loop) streamAndExecute(schemas []llm.ToolSchema) (asst llm.Message, exe
 		Tools:           schemas,
 		MaxTokens:       l.maxTokens(),
 		Temperature:     l.in.Temperature,
+
+		CacheConversation:   true,
+		CacheStableMessages: stable,
+		CacheTailVolatile:   tailVolatile,
 	}
 	if l.in.NonStreaming {
 		return l.completeAndExecute(req)

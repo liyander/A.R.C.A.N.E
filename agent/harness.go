@@ -33,12 +33,19 @@ type HarnessConfig struct {
 	EscalateOnStuck  bool  `json:"escalate_on_stuck"`  // switch when the loop or stuck guard fires
 	EscalateOnRerun  bool  `json:"escalate_on_rerun"`  // switch when an intent is resumed after an earlier run
 
+	// Token budget given to every new task; 0 = none.
+	DefaultTokenBudget int64 `json:"default_token_budget"`
+
 	// Background agents. Off by default: each one starts LLM runs on its own.
 	AutoVerify        bool   `json:"auto_verify"`         // second-opinion check on new findings
 	VerifySeverity    string `json:"verify_severity"`     // lowest severity checked: critical | high | medium | low
 	AutoLessons       bool   `json:"auto_lessons"`        // distil target memory from every finished task
 	AutoPlaybooks     bool   `json:"auto_playbooks"`      // draft a playbook from every confirmed finding
 	MaxBackgroundJobs int    `json:"max_background_jobs"` // background agent runs at once
+
+	// Help for weak models. On by default; a saved config without this key keeps
+	// it on, because the saved JSON is decoded over the defaults.
+	ToolRepair   bool `json:"tool_repair"`   // coerce clearly-meant tool arguments to the schema before validation
 }
 
 // DefaultHarnessConfig is used until the operator changes anything.
@@ -50,6 +57,7 @@ func DefaultHarnessConfig() HarnessConfig {
 		Recall:          true,
 		EscalateOnStuck: true, EscalateOnRerun: true,
 		VerifySeverity: "high", MaxBackgroundJobs: 2,
+		ToolRepair: true,
 	}
 }
 
@@ -75,6 +83,9 @@ func (c HarnessConfig) Normalize() HarnessConfig {
 	}
 	if c.EscalateProfile < 0 {
 		c.EscalateProfile = 0
+	}
+	if c.DefaultTokenBudget < 0 {
+		c.DefaultTokenBudget = 0
 	}
 	switch c.VerifySeverity {
 	case "critical", "high", "medium", "low":

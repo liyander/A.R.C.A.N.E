@@ -44,7 +44,7 @@ const TokenTrendChart = dynamic(() => import("./_components/token-trend-chart"),
 });
 
 const dailyTrendConfig = {
-  input: { label: "Input", color: "hsl(217 91% 60%)" },
+  input: { label: "Input (uncached)", color: "hsl(217 91% 60%)" },
   output: { label: "Output", color: "hsl(263 70% 60%)" },
   cacheRead: { label: "Cache read", color: "hsl(160 60% 45%)" },
 } satisfies ChartConfig;

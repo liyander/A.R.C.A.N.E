@@ -12,6 +12,24 @@ Notable changes to this project are recorded in this file. The format follows [K
 - **Typeface and text size** can be chosen under System settings → Appearance; both are stored in the browser.
 - **Fixed:** the page-navigation row under the top bar was slightly transparent, so the page heading showed through it while scrolling. It is now opaque.
 
+### Mobile application testing
+
+- **New module** (Operate → Mobile app testing): upload an APK, and ARCANE reads its code and tests it on its own Android phone, which you watch and use live in the browser. ARCANE downloads and manages every part (emulator, Android image, Frida, Java, jadx) under its data folder; nothing else has to be installed. The phone needs hardware acceleration and about 2.3 to 3.1 GB of memory while it runs.
+- **Code analysis**: manifest, entry points, secrets, backend hosts, protections and likely weaknesses, mapped to MASVS. These are leads, not findings.
+- **Testing as a signed-in user**: you sign in on the phone screen when asked, or give a test account. Up to two accounts, saved device states, and login traffic that is not recorded unless you choose so.
+- **Thirteen `mobile_*` agent tools**: screen, entry points, storage, logs, Frida hooks, WebViews, the app's own API requests replayed as another account, a separate attacker app for proof, a MASVS checklist, and a report.
+- Only ARCANE's own emulator is ever used, and only backend hosts you confirm are tested.
+- **Known limit:** a device state saved under very heavy load can be unusable. It is checked when it is restored, and the phone then starts without it.
+
+### Cost and reliability
+
+- **Prompt caching for Claude** (Anthropic format) covers tools, system prompt and the growing conversation. A simulated 20-step worker run costs about 78% less. `ARTEX_LLM_PROMPT_CACHE=off` turns it off; endpoints that reject `cache_control` are detected.
+- **Token budgets**, tokens per finding and evaluations count cached tokens once, so existing budgets last longer. New setting "Token budget for new tasks" (Agent harness), off by default.
+- If the **escalation model** fails for any reason, the run goes on with the task's own model.
+- Cached tokens reported by DeepSeek and Moonshot are shown, and the dashboard chart no longer counts them twice.
+- **Tool-call repair**: arguments of a clearly meant but malformed tool call are corrected before the call; a rejected call shows the model a corrected example.
+- Waiting times that a provider writes into its error message ("retry in 3.2s") are followed.
+
 ### Agent toolkit
 
 - **Test accounts per task** (task → Steer & budget). Agents read them with `list_test_accounts` and store sessions with `set_account_session`. Passwords are never returned to the browser.

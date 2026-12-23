@@ -290,6 +290,32 @@ func isCleared(blocks []llm.ContentBlock) bool {
 	return len(blocks) == 1 && blocks[0].Type == llm.BlockText && blocks[0].Text == microClearedMessage
 }
 
+// StablePrefix returns how many leading messages microCompact is done with: it
+// clears results oldest first, so nothing up to the last cleared one changes
+// again. A message that still holds an uncleared result is left out. 0 when
+// nothing has been cleared.
+func (c *Compactor) StablePrefix(msgs []llm.Message) int {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		cleared, open := false, false
+		for _, b := range msgs[i].Content {
+			if b.Type == llm.BlockToolResult {
+				if isCleared(b.Content) {
+					cleared = true
+				} else {
+					open = true
+				}
+			}
+		}
+		if cleared && open {
+			return i
+		}
+		if cleared {
+			return i + 1
+		}
+	}
+	return 0
+}
+
 // --- AutoCompact: non-destructive boundary + summary ---
 
 func (c *Compactor) autoCompact(ctx context.Context, msgs []llm.Message, preTok int, trigger string) ([]llm.Message, bool) {

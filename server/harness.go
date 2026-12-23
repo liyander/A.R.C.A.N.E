@@ -17,6 +17,7 @@ import (
 	"github.com/liyander/A.R.C.A.N.E/agent"
 	"github.com/liyander/A.R.C.A.N.E/db"
 	"github.com/liyander/A.R.C.A.N.E/llmrec"
+	"github.com/liyander/A.R.C.A.N.E/norma/compaction"
 	"github.com/liyander/A.R.C.A.N.E/norma/harness"
 	"github.com/liyander/A.R.C.A.N.E/norma/llm"
 )
@@ -140,8 +141,8 @@ type escalatingProvider struct {
 	taskID string
 }
 
-// escalationDown remembers escalation profiles that answered with a quota
-// error. The profile is usually outside the task's model chain, so the chain's
+// escalationDown remembers escalation profiles that failed (quota, bad key,
+// unknown model, server down). The profile is usually outside the task's model chain, so the chain's
 // exhaustion tracking never sees it; without this every escalated call would
 // fail and end the run.
 var escalationDown = struct {
@@ -163,13 +164,23 @@ func markEscalationDown(id int64, err error) {
 	escalationDown.Lock()
 	escalationDown.until[id] = time.Now().Add(wait)
 	escalationDown.Unlock()
-	log.Printf("[harness] escalation profile %d is out of quota; using the task's own model for %s: %v", id, wait, oneLine(err.Error(), 200))
+	log.Printf("[harness] escalation profile %d failed; using the task's own model for %s: %v", id, wait, oneLine(err.Error(), 200))
 }
 
 var dailyLimitRe = regexp.MustCompile(`(?i)daily|per[_ -]?day`)
 
-func isEscalationQuotaError(err error) bool {
-	return err != nil && (isQuotaExhaustedError(err) || isAmbiguousQuotaError(err))
+// escalationFailed reports whether the escalation profile failed in a way the
+// task's own model may survive, which is every error except a cancelled run.
+// Escalation is there to rescue a run, so it must not end one. A profile that
+// failed is left alone for a while, unless only this context was too long for it.
+func escalationFailed(ctx context.Context, id int64, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	if !compaction.IsOverflow(err) {
+		markEscalationDown(id, err)
+	}
+	return true
 }
 
 // pick returns the provider for this call, and the escalation profile id when
@@ -193,8 +204,7 @@ func (p escalatingProvider) Stream(ctx context.Context, req llm.CompletionReques
 	return func(yield func(llm.StreamEvent, error) bool) {
 		started := false
 		for ev, err := range prov.Stream(ectx, req) {
-			if !started && isEscalationQuotaError(err) {
-				markEscalationDown(id, err)
+			if !started && escalationFailed(ctx, id, err) {
 				for ev2, err2 := range p.base.Stream(ctx, req) {
 					if !yield(ev2, err2) {
 						return
@@ -213,8 +223,7 @@ func (p escalatingProvider) Stream(ctx context.Context, req llm.CompletionReques
 func (p escalatingProvider) Complete(ctx context.Context, req llm.CompletionRequest) (llm.Message, string, llm.Usage, error) {
 	prov, ectx, id := p.pick(ctx)
 	msg, stop, usage, err := prov.Complete(ectx, req)
-	if id != 0 && isEscalationQuotaError(err) {
-		markEscalationDown(id, err)
+	if id != 0 && escalationFailed(ctx, id, err) {
 		return p.base.Complete(ctx, req)
 	}
 	return msg, stop, usage, err

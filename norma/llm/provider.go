@@ -110,6 +110,12 @@ type Config struct {
 	// Ignored by the Anthropic and Responses formats, which name the field
 	// themselves ("max_tokens" / "max_output_tokens").
 	MaxTokensField string
+	// DisablePromptCache stops the Anthropic format from sending cache_control
+	// markers. Zero value = caching on. Endpoints that reject the field are
+	// detected and handled on their own (see anthropicProvider.send); this is for
+	// those that fail in other ways. Ignored by the other formats, which send
+	// nothing about caching.
+	DisablePromptCache bool
 
 	limiter *rateLimiter // built from RateLimit by NewProvider; shared via the provider
 }
