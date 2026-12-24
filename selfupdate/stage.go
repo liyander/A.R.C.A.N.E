@@ -37,7 +37,7 @@ const (
 // other phases pass -1.
 type Progress func(ph Phase, pct int, msg string)
 
-// Stage downloads the current platform's release package for the given Release, verifies it, and stages the new binary as artex.new.
+// Stage downloads the current platform's release package for the given Release, verifies it, and stages the new binary as arcane.new.
 //
 // It uses the full zip rather than a bare binary for two reasons: the existing Release SHA256SUMS only
 // cover the zips, so using the zip needs no CI changes and stays compatible with already published versions; the zip also carries
@@ -224,7 +224,7 @@ func get(ctx context.Context, c *http.Client, rawURL string) (io.ReadCloser, err
 	if err := checkURL(req.URL); err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "artex-selfupdate")
+	req.Header.Set("User-Agent", "arcane-selfupdate")
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err
@@ -236,14 +236,14 @@ func get(ctx context.Context, c *http.Client, rawURL string) (io.ReadCloser, err
 	return resp.Body, nil
 }
 
-// extractBinary extracts the artex executable from the release package.
+// extractBinary extracts the arcane executable from the release package.
 //
-// The package layout is artex-<version>-<os>-<arch>/artex, but this matches by **base name** rather than building the full
+// The package layout is arcane-<version>-<os>-<arch>/arcane, but this matches by **base name** rather than building the full
 // path: the version appears once in the package name, and a single wrong character would fail the whole upgrade; matching by base name is more robust to changes.
 func extractBinary(zipPath, dst string) error {
-	want := "artex"
+	want := "arcane"
 	if runtime.GOOS == "windows" {
-		want = "artex.exe"
+		want = "arcane.exe"
 	}
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -285,7 +285,7 @@ func extractBinary(zipPath, dst string) error {
 // checkWritable confirms up front that the directory is writable. Without this, when running as non-root or with the binary in a system
 // directory, the failure would only surface at swap time, after downloading tens of MB.
 func checkWritable(dir string) error {
-	probe, err := os.CreateTemp(dir, ".artex-update-probe-*")
+	probe, err := os.CreateTemp(dir, ".arcane-update-probe-*")
 	if err != nil {
 		return fmt.Errorf("program directory %s is not writable, cannot auto-update (check permissions or upgrade manually): %w", dir, err)
 	}

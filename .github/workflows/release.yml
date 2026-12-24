@@ -50,21 +50,21 @@ jobs:
           path: server/webui/dist
       - name: Build and package with build.sh
         env:
-          ARTEX_TARGET_OS: ${{ matrix.goos }}
-          ARTEX_TARGET_ARCH: ${{ matrix.goarch }}
-          ARTEX_BUILD_VERSION: ${{ github.ref_name }}
-          ARTEX_SKIP_FRONTEND: "1"
-          ARTEX_SKIP_NPM_CI: "1"
+          ARCANE_TARGET_OS: ${{ matrix.goos }}
+          ARCANE_TARGET_ARCH: ${{ matrix.goarch }}
+          ARCANE_BUILD_VERSION: ${{ github.ref_name }}
+          ARCANE_SKIP_FRONTEND: "1"
+          ARCANE_SKIP_NPM_CI: "1"
           # UPX self-extracting ELF binaries crash under some Linux kernels, virtualization, and security policies.
           # Releases use Go linker stripping and zip compression, prioritizing portability.
-          ARTEX_COMPRESS: "0"
-          ARTEX_PACKAGE: "1"
-          ARTEX_PACKAGE_DIR: dist
+          ARCANE_COMPRESS: "0"
+          ARCANE_PACKAGE: "1"
+          ARCANE_PACKAGE_DIR: dist
         run: |
-          ./build.sh --target "${ARTEX_TARGET_OS}/${ARTEX_TARGET_ARCH}"
+          ./build.sh --target "${ARCANE_TARGET_OS}/${ARCANE_TARGET_ARCH}"
       - name: Smoke test Linux amd64 binary
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
-        run: dist/artex-linux-amd64/artex -h
+        run: dist/arcane-linux-amd64/arcane -h
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-${{ matrix.goos }}-${{ matrix.goarch }}

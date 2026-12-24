@@ -1,4 +1,4 @@
-// Command artex runs the A.R.C.A.N.E. backend: the dual SQLite graph stores,
+// Command arcane runs the A.R.C.A.N.E. backend: the dual SQLite graph stores,
 // the event-driven exploration engine, and the JSON HTTP API consumed by the
 // shadcn/ui frontend.
 package main
@@ -27,11 +27,11 @@ import (
 var version = "dev"
 
 const banner = `
-    _    ____ _____ _______  __
-   / \  |  _ \_   _| ____\ \/ /
-  / _ \ | |_) || | |  _|  \  /
- / ___ \|  _ < | | | |___ /  \
-/_/   \_\_| \_\|_| |_____/_/\_\
+    _    ____   ____    _    _   _ _____
+   / \  |  _ \ / ___|  / \  | \ | | ____|
+  / _ \ | |_) | |     / _ \ |  \| |  _|
+ / ___ \|  _ <| |___ / ___ \| |\  | |___
+/_/   \_\_| \_\\____/_/   \_\_| \_|_____|
 `
 
 // printBanner writes the startup banner + version/runtime info to stdout.
@@ -87,7 +87,7 @@ func run() int {
 	if _, e := os.Stat(cfgPath); e == nil {
 		log.Printf("[config] config file: %s", cfgPath)
 	} else {
-		log.Printf("[config] config file: %s (not found — will only try the ARTEX_PG_DSN environment variable)", cfgPath)
+		log.Printf("[config] config file: %s (not found — will only try the ARCANE_PG_DSN environment variable)", cfgPath)
 	}
 
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

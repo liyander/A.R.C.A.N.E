@@ -8,9 +8,11 @@ import {
   Bot,
   BotMessageSquare,
   Brain,
+  BrainCircuit,
   Bug,
   ClipboardList,
   Cloud,
+  CloudCog,
   Eye,
   FileCode,
   FileCode2,
@@ -45,6 +47,7 @@ import {
   Target,
   Terminal,
   Trophy,
+  Waypoints,
   Wrench,
 } from "lucide-react";
 
@@ -100,6 +103,9 @@ export const sidebarItems: NavGroup[] = [
       { id: "chat", title: "Chat", url: "/chat", icon: MessageSquare },
       { id: "ai-browser", title: "AI browser", url: "/function/ai-browser", icon: Globe },
       { id: "mobile", title: "Mobile app testing", url: "/function/mobile", icon: Smartphone },
+      { id: "ai-app-test", title: "AI app testing", url: "/function/ai-app-test", icon: BrainCircuit },
+      { id: "api-test", title: "API testing", url: "/function/api-test", icon: Waypoints },
+      { id: "cloud-review", title: "Cloud review", url: "/function/cloud-review", icon: CloudCog },
     ],
   },
   {

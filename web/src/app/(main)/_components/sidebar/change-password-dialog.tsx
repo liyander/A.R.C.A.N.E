@@ -69,7 +69,7 @@ export function ChangePasswordDialog({
           <DialogHeader>
             <DialogTitle>Change password</DialogTitle>
             <DialogDescription>
-              The username is always <b>ARTEX</b>. Enter your current password to verify. After the change, all
+              The username is always <b>ARCANE</b>. Enter your current password to verify. After the change, all
               existing sign-in tokens are revoked immediately and you will need to sign in again.
             </DialogDescription>
           </DialogHeader>

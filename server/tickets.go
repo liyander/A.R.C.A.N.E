@@ -168,7 +168,7 @@ func trackerDo(ctx context.Context, method, u string, body any, auth func(*http.
 
 func ticketBody(f *db.DBFinding) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "**Severity:** %s  \n**Class:** %s  \n**ARTEX finding:** #%d\n\n", f.Severity, f.VulnClass, f.ID)
+	fmt.Fprintf(&b, "**Severity:** %s  \n**Class:** %s  \n**ARCANE finding:** #%d\n\n", f.Severity, f.VulnClass, f.ID)
 	if f.Report != "" {
 		b.WriteString(clip(f.Report, 50000))
 	} else {

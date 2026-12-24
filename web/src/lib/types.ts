@@ -1600,7 +1600,7 @@ export interface UpdateCheck {
   os: string;
   arch: string;
   repo: string;
-  /** Whether a previous version (artex.old) is available for rollback. */
+  /** Whether a previous version (arcane.old) is available for rollback. */
   has_backup: boolean;
   /** Outcome of the self-update bootstrap at this startup (install failed / rolled back, etc.); empty when nothing happened. */
   boot_notice?: string;

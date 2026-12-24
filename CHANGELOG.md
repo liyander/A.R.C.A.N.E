@@ -6,7 +6,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Rebrand and interface redesign
 
-- **The product is now A.R.C.A.N.E.** (Automatic Reconnaissance & Critical Attack Network Engine), with a new logo and favicon. Environment variables, the binary name and the sign-in username are unchanged so existing deployments keep working.
+- **The product is now A.R.C.A.N.E.** (Automatic Reconnaissance & Critical Attack Network Engine), with a new logo and favicon. The program, its environment variables (`ARCANE_*`), the Docker service, the default database name and the sign-in name (`ARCANE`) carry the new name too. Existing installations rename the variables in their `.env` and sign in again once; their data is kept.
 - **New repository and module path:** the code lives at `github.com/liyander/A.R.C.A.N.E.`, and the Go module is `github.com/liyander/A.R.C.A.N.E` (Go doesn't allow the trailing dot), with norma at `github.com/liyander/A.R.C.A.N.E/norma`. Release workflows, the self-updater, links and credits point to the new repository.
 - **New web interface**: a two-row top navigation (sections, then the pages of the current section) replaces the sidebar, with a status bar, a page search (`Ctrl+K`), multiple theme presets in light and dark, and redesigned sign-in and setup pages. See `docs/operator-console.md`.
 - **Typeface and text size** can be chosen under System settings → Appearance; both are stored in the browser.
@@ -23,6 +23,15 @@ Notable changes to this project are recorded in this file. The format follows [K
 - **Fixed after the first full AI runs:** one worker can no longer keep the phone screen while others wait; the automatic sign-in waits when you use the phone instead of giving up; agents cannot add targets to a mobile assessment; opening a screen that closes itself no longer hangs the run; a phone that hangs on a damaged saved state starts fresh after 75 seconds.
 - **More careful results:** merely opening a screen from another app is no longer called a successful attack, failures go to the right MASVS control, and the debug certificate is rated medium.
 
+### AI app testing, API testing and Cloud review
+
+- **Three new pages** under Operate. Each shows progress, can be stopped, and sorts results into problems, things to check, things not tested and things that are fine. Results become findings by a click, and a model can write a summary. Agents read them with the new tool `scan_results`; after an AI or API scan they can go deeper in a task of their own.
+- **AI app testing**: prompt injection, instructions hidden in documents, leaked instructions and secrets, unsafe HTML and pictures, and web access (needs a callback address the application can reach). Hidden markers prove a hit. With an attacker model ARCANE also tries to break the rules you name; such a result needs an exact quote and two equal judgements.
+- **API testing**: reads OpenAPI, Swagger, Postman and GraphQL, and calls every operation as each account and without signing in. Finds data of other accounts, administrator functions open to normal accounts, missing sign-ins, SQL errors, weak token checks, open origins and old versions. Read-only by default; delete operations are never sent.
+- **Cloud review** for AWS, Azure, Google Cloud and Kubernetes: public storage, servers and databases, excessive rights, and step-by-step ways to administrator. AWS rights and Kubernetes can also be reviewed from an exported file, without a key. A filter in front of every request refuses anything that could change something or read a secret.
+- **Keys and tokens** of all three stay in memory, are never written to the database, and are removed from results. For that reason the requests of these modules are not in the traffic recording.
+- **Known limits:** Azure and Google Cloud reviews do not follow rights given through groups or single resources, and AWS rights with conditions are not counted as ways to administrator.
+
 ### Benchmark
 
 - **New page** (Platform → Benchmark): several AI agents attack the same targets, with the same task and time. Compare your models, one model with different instructions, or ARCANE with an outside agent such as Claude Code or Codex. You see a leaderboard, a result for every bug, tokens, time and false alarms. Repeat each run up to ten times, because one attempt may be luck.
@@ -34,7 +43,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 ### Cost and reliability
 
-- **Prompt caching for Claude** (Anthropic format) covers tools, system prompt and the growing conversation. A simulated 20-step worker run costs about 78% less. `ARTEX_LLM_PROMPT_CACHE=off` turns it off; endpoints that reject `cache_control` are detected.
+- **Prompt caching for Claude** (Anthropic format) covers tools, system prompt and the growing conversation. A simulated 20-step worker run costs about 78% less. `ARCANE_LLM_PROMPT_CACHE=off` turns it off; endpoints that reject `cache_control` are detected.
 - **Token budgets**, tokens per finding and evaluations count cached tokens once, so existing budgets last longer. New setting "Token budget for new tasks" (Agent harness), off by default.
 - If the **escalation model** fails for any reason, the run goes on with the task's own model.
 - Cached tokens reported by DeepSeek and Moonshot are shown, and the dashboard chart no longer counts them twice.
@@ -120,12 +129,12 @@ Notable changes to this project are recorded in this file. The format follows [K
 - **Model failover on by default:** when a model profile runs out of quota or fails, agents move to the next profile, including agents bound to one profile (the Verifier and Curator). A used-up daily allowance now trips the profile at once instead of after several retries.
 - **Playbooks from proven work:** a finding whose PoC reproduced it now gets a playbook draft too. When the finding is proven (a reproduced PoC or a browser proof screenshot), the playbook is approved automatically, so the next run can find it. The `playbook_auto_approve` setting turns this off. Drafts from unproven findings still wait for approval.
 - **CVE lookup** (`cve_lookup` tool, Recon → CVE lookup): CVEs from NVD whose affected range includes a product version, known-exploited first, with public exploit repositories from GitHub. Only the product and version go to NVD, and only CVE ids to GitHub. Exploit code is listed for review, never downloaded or run.
-- **Remote access** (Platform → Remote access): a Cloudflare quick tunnel gives the console a temporary public https address, still behind the ARTEX login. A second tunnel can expose callbacks and the exploit server for remote targets while it runs. It needs `cloudflared` installed and stops when ARTEX stops.
+- **Remote access** (Platform → Remote access): a Cloudflare quick tunnel gives the console a temporary public https address, still behind the ARCANE login. A second tunnel can expose callbacks and the exploit server for remote targets while it runs. It needs `cloudflared` installed and stops when ARCANE stops.
 - **Submission exports** use the agent's PoC script when nobody wrote one by hand, say whether it reproduced the issue, and list the proof screenshots and clips to attach.
 
 ### AI browser
 
-- **Operate → AI browser:** your own browser inside ARTEX, with an AI copilot in a sidebar.
+- **Operate → AI browser:** your own browser inside ARCANE, with an AI copilot in a sidebar.
   - Open it any time and it stays open until you close it.
   - A persistent Chrome profile keeps your sign-ins (the application under test, Google) across restarts.
   - Tabs, an address bar, back and reload. Click, type, paste and scroll in the page.
@@ -169,7 +178,7 @@ Notable changes to this project are recorded in this file. The format follows [K
   - A worker escalated to a model that is out of quota now falls back to its own model instead of failing the run.
   - `TaskStop` with nothing to stop now says it doesn't end the agent's work. A worker had called it five times trying to finish.
   - Workers are told that a triggered vulnerability is a finding, not just a fact.
-- **Limits:** idle tabs close after 15 minutes, with at most 4 browsers. The browser never opens the ARTEX app, its proxy or its database, and every browser closes on shutdown.
+- **Limits:** idle tabs close after 15 minutes, with at most 4 browsers. The browser never opens the ARCANE app, its proxy or its database, and every browser closes on shutdown.
 
 ### Proof and PoC scripts
 
@@ -259,7 +268,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 - **Fixed the masking being bypassable by "changing the destination address while keeping the credentials" (critical)**: config merging kept the original database value for any "key not mentioned", so changing only the address and saying nothing about the credentials made the server send the real credentials from the database to an arbitrary address, completely silently. It is now required that once the destination address changes, every credential field must be restated explicitly — either a new value, or an explicit empty value meaning it is no longer needed.
 - **Fixed zero escaping of untrusted content in markdown-style channels**: finding titles and summaries come from model output and asset URLs from scan results, so a crafted title would render as a clickable external link in DingTalk / WeCom / Feishu, and image syntax would be fetched by the client at render time and leak the reader's IP. Messages are now uniformly collapsed to a single line and markdown metacharacters are escaped, with the escaping done at each channel's rendering exit rather than in the shared title function.
-- **Fixed the SSRF surface of delivery addresses**: loopback, internal-network and cloud-metadata addresses were all deliverable, and the first 200 bytes of a failure response body went into `last_error` and were echoed by the delivery history, forming a half-blind read primitive. The defense is now placed at the **dial stage**, covers DNS rebinding, and rejects cross-host redirects; loopback and link-local addresses require an explicit `ARTEX_NOTIFY_ALLOW_LOCAL=1`, while RFC1918 private networks are still allowed (a self-hosted internal SMTP relay is common).
+- **Fixed the SSRF surface of delivery addresses**: loopback, internal-network and cloud-metadata addresses were all deliverable, and the first 200 bytes of a failure response body went into `last_error` and were echoed by the delivery history, forming a half-blind read primitive. The defense is now placed at the **dial stage**, covers DNS rebinding, and rejects cross-host redirects; loopback and link-local addresses require an explicit `ARCANE_NOTIFY_ALLOW_LOCAL=1`, while RFC1918 private networks are still allowed (a self-hosted internal SMTP relay is common).
 - **Fixed push credentials leaking through error messages**: DingTalk's `access_token`, WeCom's `key` and Telegram's bot token are all in the URL, and when a delivery failed the full URL flowed into `last_error`, the delivery history, the server logs and the frontend hint. They are now uniformly redacted, keeping only `scheme://host` and the underlying cause.
 - **Fixed silent loss when a digest message is truncated and the whole batch is marked delivered**: the truncated findings were in neither the message nor the failure list, while the delivery history showed success. Digests are now packed by **whole item**, only the ones that fit in this message are marked, the rest return to the queue and continue in the next message without consuming retry attempts, and the message header also says how many will continue in the next one.
 - **Fixed a typo in the minimum severity threshold silently disabling the filter**: when `min_severity` was written as a typo such as `hgih`, an unknown severity had ordinal 0 and the decision degraded to always true, so a user who thought only high severity would be received actually had every finding pushed into the group. The value is now validated on the write path and the allowed values are listed.
@@ -640,13 +649,13 @@ Notable changes to this project are recorded in this file. The format follows [K
 #### New features
 
 - Supports **one-click update on the page**: the system settings page gained a "Version and updates" card, and the top bar shows a hint when a new version is available. The flow is download the release package → verify `SHA256SUMS` → smoke test → stage → exit and let the supervisor script restart it to complete the swap, with the page refreshing automatically.
-- Added the supervisor start scripts `start.sh` / `start.bat` as the official entry point (included in the release packages and the Docker image; `install.sh` is unchanged), which decide from the exit code whether to restart and forward SIGTERM to artex. Verification and swapping logic are all in Go, and the scripts are kept dumb.
+- Added the supervisor start scripts `start.sh` / `start.bat` as the official entry point (included in the release packages and the Docker image; `install.sh` is unchanged), which decide from the exit code whether to restart and forward SIGTERM to arcane. Verification and swapping logic are all in Go, and the scripts are kept dumb.
 - Automatic fallback on failure: if verification or the smoke test fails, the staged file is discarded and the current version keeps running; if the new version fails to start 3 times in a row, the previous version is rolled back. The settings page also offers a manual rollback (note that the database schema is not rolled back).
 - Updates trust only GitHub domains and enforce HTTPS, the release source is not configurable, and one-click update is disabled for development builds. GitHub query results are cached for 30 minutes so that the top bar hint does not exhaust the API quota.
 
 #### Known limitations
 
-- Under Docker only the program is swapped, not the image: the tool chain is not upgraded with it, and recreating the container falls back to the version bundled with the image; use `docker compose pull artex` when needed.
+- Under Docker only the program is swapped, not the image: the tool chain is not upgraded with it, and recreating the container falls back to the version bundled with the image; use `docker compose pull arcane` when needed.
 - The `skills/` in the release package is not synced, so built-in skills added in the new version do not take effect automatically.
 - An update is a restart and interrupts running tasks.
 
@@ -870,7 +879,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 
 #### New features
 
-- Added `reset-password.sh` to reset the administrator password (the username is fixed as `ARTEX`): supports both local / docker deployments, the connection info can be given explicitly or read automatically from `--dsn`/`$ARTEX_PG_DSN`/`config.json`; it uses `pgcrypto` inside the database to generate a bcrypt hash compatible with the backend login and writes it back to `settings.auth.password_hash`, with no service restart needed after the reset. The password is passed via an environment variable, never enters the process argv, and is escaped to prevent injection.
+- Added `reset-password.sh` to reset the administrator password (the username is fixed as `ARCANE`): supports both local / docker deployments, the connection info can be given explicitly or read automatically from `--dsn`/`$ARCANE_PG_DSN`/`config.json`; it uses `pgcrypto` inside the database to generate a bcrypt hash compatible with the backend login and writes it back to `settings.auth.password_hash`, with no service restart needed after the reset. The password is passed via an environment variable, never enters the process argv, and is escaped to prevent injection.
 
 ### Contributors
 
@@ -965,7 +974,7 @@ Notable changes to this project are recorded in this file. The format follows [K
 - The LLM settings page became a profile card list with a right-hand drawer for editing, and provides the Pool round-robin order, priority, exclusions, health state and recovery actions.
 - The profile chain exhaustion message supports line wrapping on narrow screens; the current model changed from a session-list icon to a text label next to the current session title with a full tooltip.
 - The order in which each role within a task resolves its LLM is adjusted to "Agent binding → task profile chain → global": a role with an explicitly bound model always runs on that model, only unbound roles fall to the task chain, and when the task chain is empty they fall to the global one.
-- An empty outbound proxy means a direct connection, and no longer falls back to the `HTTP_PROXY`/`HTTPS_PROXY` environment variables (an explicit `ARTEX_LLM_PROXY` is unaffected); proxy input supports `socks5://user:pass@host:port` with credentials.
+- An empty outbound proxy means a direct connection, and no longer falls back to the `HTTP_PROXY`/`HTTPS_PROXY` environment variables (an explicit `ARCANE_LLM_PROXY` is unaffected); proxy input supports `socks5://user:pass@host:port` with credentials.
 
 #### Fixed issues
 

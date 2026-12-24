@@ -18,7 +18,7 @@ const (
 	// not as the condition for enabling the feature — the real condition is whether any channel is configured.
 	settingNotifyEnabled = "notify_enabled"
 	// settingNotifyPublicBaseURL is the external address used to build links back to the finding detail page
-	// (e.g. https://artex.example.com). When empty, messages carry no link button.
+	// (e.g. https://arcane.example.com). When empty, messages carry no link button.
 	// The project has no reusable external-address setting, so one is added here.
 	settingNotifyPublicBaseURL = "notify_public_base_url"
 	// settingNotifyDigestMinutes is the digest-mode period (minutes).

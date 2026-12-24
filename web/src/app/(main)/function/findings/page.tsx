@@ -66,7 +66,7 @@ import {
   UNASSIGNED_TASK,
 } from "./_components/findings-table";
 
-const FINDING_LIST_PREFERENCE_KEY = "artex_finding_list_preferences";
+const FINDING_LIST_PREFERENCE_KEY = "arcane_finding_list_preferences";
 
 // List views: queue = triage list with the selected finding open beside it (default);
 // flat = one big cross-task table; grouped = collapsible groups per task;

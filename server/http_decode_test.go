@@ -33,7 +33,7 @@ func TestDecodeHTTPBodyEncodings(t *testing.T) {
 		if b != credsPage {
 			t.Errorf("%s: body not decoded: %q", name, b[:min(len(b), 40)])
 		}
-		if !strings.Contains(h, "decoded by ARTEX") {
+		if !strings.Contains(h, "decoded by ARCANE") {
 			t.Errorf("%s: head not marked: %q", name, h)
 		}
 		// Through a raw CRLF message too: the compressed body must survive splitRaw.

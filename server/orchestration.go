@@ -46,6 +46,7 @@ func (s *Server) hostTools() ([]actool.CoreTool, map[string][]string) {
 	tools = append(tools, s.cveTools()...)        // CVE lookup for identified product versions
 	tools = append(tools, s.reverseTools()...)    // static reverse engineering
 	tools = append(tools, s.extraTools()...)      // xrefs, diff, deps, decompile, memory, macros, secrets
+	tools = append(tools, s.toolScanResults())    // results of the AI app, API and cloud modules
 	tools = append(tools, s.researchFeatureTools()...)
 	tools = append(tools, s.automationTools()...) // background agents, coverage, spec import, race, tickets, audit, harness control
 	tools = append(tools, s.platformTools()...) // platform operation tools (create/modify skills/tools/MCP, for Auto)

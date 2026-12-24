@@ -5,7 +5,7 @@ package server
 //
 // One browser process per task (cookies are shared, so a login by one worker
 // carries over to the others) and one tab per worker intent, so parallel
-// workers never fight over the same page. Every request goes through the ARTEX
+// workers never fight over the same page. Every request goes through the ARCANE
 // recording proxy, so what the browser does is captured like curl traffic.
 //
 // Cost control: the browser starts on first use, tabs idle for 15 minutes are
@@ -200,12 +200,12 @@ type browserOpts struct {
 func (s *Server) startBrowser(key string, taskID int64, o browserOpts) (*browserProc, error) {
 	bin := findBrowser()
 	if bin == "" {
-		return nil, errors.New("no Chrome or Edge found: install one, or set ARTEX_CHROME to its path")
+		return nil, errors.New("no Chrome or Edge found: install one, or set ARCANE_CHROME to its path")
 	}
 	dir := o.profileDir
 	if dir == "" {
 		var err error
-		if dir, err = os.MkdirTemp("", "artex-browser-"); err != nil {
+		if dir, err = os.MkdirTemp("", "arcane-browser-"); err != nil {
 			return nil, err
 		}
 	} else if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -541,7 +541,7 @@ type snapResult struct {
 // iframes, and each interactive element with a [ref] to act on.
 const snapshotJS = `(function(max){
 var out=[],n=0,len=0,more=0,pend='';
-var old=document.querySelectorAll('[data-artex-ref]');for(var i=0;i<old.length;i++)old[i].removeAttribute('data-artex-ref');
+var old=document.querySelectorAll('[data-arcane-ref]');for(var i=0;i<old.length;i++)old[i].removeAttribute('data-arcane-ref');
 function clean(s,m){s=(s==null?'':String(s)).replace(/\s+/g,' ').trim();return m&&s.length>m?s.slice(0,m)+'…':s;}
 function push(l){if(!l)return;if(len+l.length+1>max){more+=l.length;return;}out.push(l);len+=l.length+1;}
 function flush(){if(pend){push(clean(pend,400));pend='';}}
@@ -565,7 +565,7 @@ if(c.nodeType!==1||SKIP[c.tagName])continue;var e=c,t=e.tagName;
 if(t==='IFRAME'||t==='FRAME'){flush();push('iframe'+at(e,['src','name','id']));continue;}
 var blk=BLOCK.test(t);if(blk)flush();
 if(t==='FORM')push('form'+at(e,['action','method','id']));
-if(inter(e)&&vis(e)){flush();n++;e.setAttribute('data-artex-ref',n);push('['+n+'] '+desc(e));continue;}
+if(inter(e)&&vis(e)){flush();n++;e.setAttribute('data-arcane-ref',n);push('['+n+'] '+desc(e));continue;}
 if(/^H[1-6]$/.test(t)){if(vis(e))push('#'.repeat(+t[1])+' '+clean(e.innerText,200));continue;}
 if(e.shadowRoot)walk(e.shadowRoot);walk(e);if(blk)flush();}}
 if(document.body)walk(document.body);flush();
@@ -595,7 +595,7 @@ type locateResult struct {
 	Covered string
 }
 
-const locateJS = `(function(ref,sel){var e=ref?document.querySelector('[data-artex-ref="'+ref+'"]'):document.querySelector(sel);if(!e)return null;
+const locateJS = `(function(ref,sel){var e=ref?document.querySelector('[data-arcane-ref="'+ref+'"]'):document.querySelector(sel);if(!e)return null;
 e.scrollIntoView({block:'center',inline:'center'});var r=e.getBoundingClientRect();var x=r.left+r.width/2,y=r.top+r.height/2;
 var top=document.elementFromPoint(x,y);var cov=(top&&top!==e&&!e.contains(top)&&!top.contains(e))?top.tagName.toLowerCase()+(top.id?'#'+top.id:''):'';
 return {x:x,y:y,tag:e.tagName.toLowerCase(),covered:cov};})(%s,%s)`
@@ -683,7 +683,7 @@ func (t *browserTab) pressKey(ctx context.Context, key string) error {
 
 // fillJS focuses the element and selects its content, so typed text replaces
 // it. Select elements are set directly. Returns "select", "typed" or "".
-const fillJS = `(function(ref,sel,val){var e=ref?document.querySelector('[data-artex-ref="'+ref+'"]'):document.querySelector(sel);if(!e)return '';
+const fillJS = `(function(ref,sel,val){var e=ref?document.querySelector('[data-arcane-ref="'+ref+'"]'):document.querySelector(sel);if(!e)return '';
 e.scrollIntoView({block:'center'});e.focus();
 if(e.tagName==='SELECT'){var o=[].find.call(e.options,function(x){return x.value===val||x.text.trim()===val;});if(!o)return 'nooption';e.value=o.value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'select';}
 if(e.type==='checkbox'||e.type==='radio'){var want=!/^(false|0|off|no|)$/i.test(val);if(e.checked!==want)e.click();return 'select';}
@@ -776,7 +776,7 @@ func (s *Server) browserScreenshot(ctx context.Context, t *browserTab, full bool
 }
 
 // browserURLAllowed keeps the browser on the web: no local files or browser
-// internals, and never the ARTEX app, its proxy or its database.
+// internals, and never the ARCANE app, its proxy or its database.
 func (s *Server) browserURLAllowed(raw string) error {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -805,7 +805,7 @@ func (s *Server) browserURLAllowed(raw string) error {
 		}
 	}
 	if blocked[port] {
-		return errors.New("that port is the ARTEX app, its proxy or its database: the browser may not open it")
+		return errors.New("that port is the ARCANE app, its proxy or its database: the browser may not open it")
 	}
 	return nil
 }

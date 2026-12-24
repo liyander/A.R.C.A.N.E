@@ -116,7 +116,7 @@ export default function AIBrowserPage() {
             <GlobeIcon className="size-6" /> AI browser
           </h1>
           <p className="page-description">
-            Your own browser inside ARTEX, with an AI copilot beside it. Sign in to the application you are testing
+            Your own browser inside ARCANE, with an AI copilot beside it. Sign in to the application you are testing
             (sessions are kept between restarts), browse it yourself, and ask the copilot to explore and pentest it in
             the same tab.
           </p>
@@ -153,14 +153,14 @@ export default function AIBrowserPage() {
           <CardHeader>
             <CardTitle className="text-base">Open the AI browser</CardTitle>
             <CardDescription>
-              A Chrome profile that belongs to ARTEX and stays signed in between sessions. Sign in to Google or the
+              A Chrome profile that belongs to ARCANE and stays signed in between sessions. Sign in to Google or the
               application under test once; the copilot works with that session.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {!state.available && (
               <p className="text-destructive text-sm">
-                No Chrome or Edge was found on the server. Install one, or set ARTEX_CHROME to its path.
+                No Chrome or Edge was found on the server. Install one, or set ARCANE_CHROME to its path.
               </p>
             )}
             <div className="space-y-1.5">

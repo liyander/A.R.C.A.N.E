@@ -31,12 +31,12 @@ import (
 	"github.com/liyander/A.R.C.A.N.E/norma/transcript"
 )
 
-// BuildVersion is the backend application version, injected from cmd/artex at
+// BuildVersion is the backend application version, injected from cmd/arcane at
 // startup (which in turn gets it from -ldflags "-X main.version=<tag>").
 // Defaults to "dev" for local builds. Exposed to the frontend via GET /api/health.
 var BuildVersion = "dev"
 
-// Server exposes the ARTEX backend over a JSON HTTP API for the shadcn/ui
+// Server exposes the ARCANE backend over a JSON HTTP API for the shadcn/ui
 // frontend.
 type Server struct {
 	m      *Manager
@@ -238,6 +238,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		if err := s.seedFindingRetester(); err != nil {
 			log.Printf("[retester] seed: %v", err)
 		}
+		s.seedScanTool()             // scan_results
 		s.seedAgentPowerTools()      // test accounts, compare_access, playbooks
 		go s.runBudgetWatcher(s.ctx) // pauses tasks that reach their token budget
 		s.startHunt(s.ctx)          // callbacks, surface watches, approval alerts
@@ -269,6 +270,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		log.Printf("[engine] no LLM provider configured — engine idle until set via /api/llm or env")
 	}
 	agent.TaskPrompt = s.mob().taskBrief
+	s.interruptScans() // their keys were only in memory
 	s.bench().resume() // the targets must be there before their tasks go on
 	s.restoreTaskRuntimes()
 	go s.mob().resumeAll() // analyses and assessments an earlier run left
@@ -855,6 +857,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/evals/cases/{id}/launch", s.evalLaunchAPI)
 	mux.HandleFunc("GET /api/evals/runs", s.evalRunsAPI)
 	mux.HandleFunc("DELETE /api/evals/runs/{id}", s.evalRunsAPI)
+	mux.HandleFunc("GET /api/scans", s.scanListAPI)
+	mux.HandleFunc("POST /api/scans", s.scanCreateAPI)
+	mux.HandleFunc("POST /api/scans/ai-try", s.scanTryAIAPI)
+	mux.HandleFunc("POST /api/scans/api-spec", s.scanSpecAPI)
+	mux.HandleFunc("GET /api/scans/{id}", s.scanGetAPI)
+	mux.HandleFunc("DELETE /api/scans/{id}", s.scanActionAPI)
+	mux.HandleFunc("POST /api/scans/{id}/{action}", s.scanActionAPI)
 	mux.HandleFunc("GET /api/bench/targets", s.benchTargetsAPI)
 	mux.HandleFunc("GET /api/bench", s.benchListAPI)
 	mux.HandleFunc("POST /api/bench", s.benchCreateAPI)
@@ -1146,7 +1155,7 @@ func (s *Server) Handler() http.Handler {
 // --- handlers ---
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"ok": true, "service": "artex", "version": BuildVersion})
+	writeJSON(w, 200, map[string]any{"ok": true, "service": "arcane", "version": BuildVersion})
 }
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
@@ -2372,7 +2381,7 @@ func (s *Server) findingsExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stage, err := os.MkdirTemp("", "artex-finding-export-")
+	stage, err := os.MkdirTemp("", "arcane-finding-export-")
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return

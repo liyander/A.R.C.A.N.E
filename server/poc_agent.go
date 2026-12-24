@@ -29,7 +29,7 @@ const pocAgentPrompt = `You are the PoC writer. For one finding, you write a scr
    - every step it needs from a fresh start: log in, fetch CSRF tokens or session cookies, then send the exploit;
    - a check that prints what it found and exits 0 when the effect is there, 1 when not, 2 when it could not run;
    - no hard-coded session cookies or tokens copied from the traffic: they expire. Obtain fresh ones in the script;
-   - use https URLs as they are: runs go through the ARTEX recording proxy (HTTP(S)_PROXY and the CA are set for you).
+   - use https URLs as they are: runs go through the ARCANE recording proxy (HTTP(S)_PROXY and the CA are set for you).
 4. Save it with save_poc (pass finding_id). Run it with run_poc. Read the output. If it did not reproduce, find out why and fix it:
    save again with the same title (that updates it) and run again. At most 4 runs.
 5. Finish with exactly one record_poc_result call: reproduced, not_reproduced (the script is right but the target no longer shows the bug),

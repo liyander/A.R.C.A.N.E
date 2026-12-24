@@ -13,7 +13,7 @@ type ExportLink struct {
 	Score     int    `json:"score"`
 }
 
-// ExportItem is a static finding plus its ARTEX state, ready for SARIF export.
+// ExportItem is a static finding plus its ARCANE state, ready for SARIF export.
 type ExportItem struct {
 	ID     int64
 	Status string
@@ -43,7 +43,7 @@ func securitySeverity(sev string) string {
 	return "2.0"
 }
 
-// BuildSARIF renders findings as a SARIF 2.1.0 log. ARTEX state (verification
+// BuildSARIF renders findings as a SARIF 2.1.0 log. ARCANE state (verification
 // status, linked runtime findings, route/parameter hints) goes into result
 // properties, so the file round-trips through ParseSARIF.
 func BuildSARIF(items []ExportItem) ([]byte, error) {
@@ -54,7 +54,7 @@ func BuildSARIF(items []ExportItem) ([]byte, error) {
 	for _, it := range items {
 		ruleID := it.RuleID
 		if ruleID == "" {
-			ruleID = "artex.sast"
+			ruleID = "arcane.sast"
 		}
 		if !seen[ruleID] {
 			seen[ruleID] = true
@@ -68,7 +68,7 @@ func BuildSARIF(items []ExportItem) ([]byte, error) {
 		for _, l := range it.Links {
 			links = append(links, obj{"findingId": l.FindingID, "status": l.Status, "score": l.Score})
 		}
-		props := obj{"artex": obj{"id": it.ID, "status": it.Status, "correlations": links}}
+		props := obj{"arcane": obj{"id": it.ID, "status": it.Status, "correlations": links}}
 		if it.RouteHint != "" {
 			props["route"] = it.RouteHint
 		}

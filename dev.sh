@@ -11,7 +11,7 @@ cleanup() { kill 0 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
 # Backend (plain go run, frontend not embedded); the number of concurrent work agents is configured in System Settings.
-go run ./cmd/artex -addr 127.0.0.1:2705 -proxy 127.0.0.1:8788 &
+go run ./cmd/arcane -addr 127.0.0.1:2705 -proxy 127.0.0.1:8788 &
 
 # Frontend hot reload (Vite/Next dev server, /api reverse-proxied to :2705).
 ( cd web && npm run dev ) &

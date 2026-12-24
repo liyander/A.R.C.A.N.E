@@ -66,7 +66,7 @@ export default function RemoteAccessPage() {
   const start = async () => {
     if (
       !window.confirm(
-        "This puts the ARTEX console on a public https address. Anyone with the address reaches its login page. Continue?",
+        "This puts the ARCANE console on a public https address. Anyone with the address reaches its login page. Continue?",
       )
     )
       return;
@@ -101,7 +101,7 @@ export default function RemoteAccessPage() {
         </h1>
         <p className="page-description">
           Reach this console from your phone or another machine through a Cloudflare quick tunnel: a temporary public
-          https address that forwards to ARTEX on this machine. Your ARTEX login still protects it. The address changes
+          https address that forwards to ARCANE on this machine. Your ARCANE login still protects it. The address changes
           each time you turn it on.
         </p>
       </div>
@@ -120,13 +120,13 @@ export default function RemoteAccessPage() {
           <CardTitle className="text-base">Tunnel</CardTitle>
           <CardDescription>
             Use a strong operator password before turning this on. Turn it off when you are done; it also stops when
-            ARTEX stops.
+            ARCANE stops.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {state && (
             <>
-              <TunnelRow title="Console" t={state.console} note="The ARTEX web console and API." />
+              <TunnelRow title="Console" t={state.console} note="The ARCANE web console and API." />
               <TunnelRow
                 title="Callbacks and exploit server"
                 t={state.callbacks}

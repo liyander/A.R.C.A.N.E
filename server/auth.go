@@ -99,7 +99,7 @@ type authClaims struct {
 
 func credentialBinding(key []byte, hash string) string {
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("ARTEX credential binding\x00"))
+	mac.Write([]byte("ARCANE credential binding\x00"))
 	mac.Write([]byte(hash))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
@@ -110,14 +110,14 @@ func signJWT(key []byte, hash string) (string, error) {
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, authClaims{
 		Credential:       credentialBinding(key, hash),
-		RegisteredClaims: jwt.RegisteredClaims{Subject: "ARTEX", ExpiresAt: jwt.NewNumericDate(time.Now().Add(jwtTTL)), IssuedAt: jwt.NewNumericDate(time.Now())},
+		RegisteredClaims: jwt.RegisteredClaims{Subject: "ARCANE", ExpiresAt: jwt.NewNumericDate(time.Now().Add(jwtTTL)), IssuedAt: jwt.NewNumericDate(time.Now())},
 	}).SignedString(key)
 }
 
 func parseAuthJWT(token string, key []byte) (*authClaims, error) {
 	claims := &authClaims{}
 	parsed, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (any, error) { return key, nil },
-		jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(), jwt.WithSubject("ARTEX"), jwt.WithIssuedAt())
+		jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired(), jwt.WithSubject("ARCANE"), jwt.WithIssuedAt())
 	if err != nil || !parsed.Valid || claims.Credential == "" {
 		return nil, fmt.Errorf("invalid session")
 	}
@@ -128,7 +128,7 @@ func extractToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimPrefix(h, "Bearer ")
 	}
-	if c, err := r.Cookie("artex_token"); err == nil && c.Value != "" {
+	if c, err := r.Cookie("arcane_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
 	return r.URL.Query().Get("token")
@@ -421,7 +421,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		authRetry(w, locked, "Login temporarily locked, please try again later")
 		return
 	}
-	valid := req.Username == "ARTEX" && len(req.Password) <= maxPasswordBytes && bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) == nil
+	valid := req.Username == "ARCANE" && len(req.Password) <= maxPasswordBytes && bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) == nil
 	event := db.AuthAuditEvent{Action: "login", ClientIP: authClientIP(r)}
 	allowed, locked, err := s.m.pg.FinishAuthLogin(ctx, hash, valid, &event)
 	if err != nil {

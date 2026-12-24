@@ -10,12 +10,12 @@ The original implementation treated the character count of the request JSON dire
 - [OpenCode session compaction](https://github.com/anomalyco/opencode/blob/b3f1a96c6dd7adeb28b36dd11add1998fc84d67b/packages/core/src/session/compaction.ts): whole-request estimation, output/buffer reservation, recent content plus a rolling summary, and a tool-free summarization request; that implementation defaults to a recent budget of 8000 and a summary output cap of 4096 tokens.
 - [OpenCode overflow recovery](https://github.com/anomalyco/opencode/blob/b3f1a96c6dd7adeb28b36dd11add1998fc84d67b/packages/core/src/session/runner/llm.ts): overflow recovery is attempted only before any assistant output has started, and the call after recovery does not enter the same recovery path again.
 
-ARTEX borrows the practices of a separate output budget, recent content plus a rolling summary, and bounded recovery. It keeps norma v0.3.6's structured messages and tool pairing instead of copying Grok's text excerpts, and does not write OpenCode's main-session compaction events into the ARTEX main transcript.
+ARCANE borrows the practices of a separate output budget, recent content plus a rolling summary, and bounded recovery. It keeps norma v0.3.6's structured messages and tool pairing instead of copying Grok's text excerpts, and does not write OpenCode's main-session compaction events into the ARCANE main transcript.
 
 ## Request budget and execution
 
 - Messages keep norma's UTF-8 byte estimate per content block with a 4/3 margin; the system prompt, tool schemas and message wrapping overhead are counted additionally. The estimate is not an exact model token count.
-- Side-question output is capped at 8192 tokens by default and never exceeds the output cap already set in the main configuration. The service environment variable `ARTEX_BTW_MAX_OUTPUT_TOKENS` can set a cap between 256 and 32768; it does not change the product's default model or the main task's parameters.
+- Side-question output is capped at 8192 tokens by default and never exceeds the output cap already set in the main configuration. The service environment variable `ARCANE_BTW_MAX_OUTPUT_TOKENS` can set a cap between 256 and 32768; it does not change the product's default model or the main task's parameters.
 - The input budget is the context window minus the output cap and a safety margin; an unknown window uses the platform default of 200K. The safety margin is 5% of the window, at least 128 and at most 8192 tokens.
 - Successful Q&A is loaded in batches of at most 20 groups in increasing ordinal order. At most 20 groups are kept verbatim, with a token budget of at most 1/4 of the input budget and not more than 16K.
 - Excess Q&A is folded into the rolling summary. The summary carries the history source and context time; earlier assistant answers are not equal to new tool evidence, and on conflict the latest main snapshot prevails.

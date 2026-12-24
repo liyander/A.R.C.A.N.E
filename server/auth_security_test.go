@@ -48,7 +48,7 @@ func TestAuthSlowBodyReleasesAuthenticationSlots(t *testing.T) {
 			t.Fatalf("slow body status=%d", response.StatusCode)
 		}
 	}
-	body := strings.NewReader(`{"username":"ARTEX","password":"FixturePassword!123"}`)
+	body := strings.NewReader(`{"username":"ARCANE","password":"FixturePassword!123"}`)
 	response, err := server.Client().Post(server.URL+"/api/auth/login", "application/json", body)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestAuthCredentialChangeRevokesAllTokenTransports(t *testing.T) {
 			case "header":
 				req.Header.Set("Authorization", "Bearer "+token)
 			case "cookie":
-				req.AddCookie(&http.Cookie{Name: "artex_token", Value: token})
+				req.AddCookie(&http.Cookie{Name: "arcane_token", Value: token})
 			case "query":
 				req.URL.RawQuery = url.Values{"token": {token}}.Encode()
 			}
@@ -150,7 +150,7 @@ func TestAuthCredentialChangeRevokesAllTokenTransports(t *testing.T) {
 			}
 		}
 	}
-	login := securityAuthCall(h, "/api/auth/login", map[string]string{"username": "ARTEX", "password": "ReplacementPassword!123"}, "")
+	login := securityAuthCall(h, "/api/auth/login", map[string]string{"username": "ARCANE", "password": "ReplacementPassword!123"}, "")
 	if login.Code != 200 {
 		t.Fatalf("new login status=%d", login.Code)
 	}
@@ -171,10 +171,10 @@ func TestAuthStrictJWTAndFailClosedValidation(t *testing.T) {
 		method jwt.SigningMethod
 		claims jwt.MapClaims
 	}{
-		{"legacy", jwt.SigningMethodHS256, jwt.MapClaims{"sub": "ARTEX", "exp": time.Now().Add(time.Hour).Unix()}},
-		{"no_expiry", jwt.SigningMethodHS256, jwt.MapClaims{"sub": "ARTEX", "cv": credentialBinding(s.jwtKey, hash)}},
+		{"legacy", jwt.SigningMethodHS256, jwt.MapClaims{"sub": "ARCANE", "exp": time.Now().Add(time.Hour).Unix()}},
+		{"no_expiry", jwt.SigningMethodHS256, jwt.MapClaims{"sub": "ARCANE", "cv": credentialBinding(s.jwtKey, hash)}},
 		{"wrong_subject", jwt.SigningMethodHS256, jwt.MapClaims{"sub": "other", "exp": time.Now().Add(time.Hour).Unix(), "cv": credentialBinding(s.jwtKey, hash)}},
-		{"wrong_algorithm", jwt.SigningMethodHS384, jwt.MapClaims{"sub": "ARTEX", "exp": time.Now().Add(time.Hour).Unix(), "cv": credentialBinding(s.jwtKey, hash)}},
+		{"wrong_algorithm", jwt.SigningMethodHS384, jwt.MapClaims{"sub": "ARCANE", "exp": time.Now().Add(time.Hour).Unix(), "cv": credentialBinding(s.jwtKey, hash)}},
 	} {
 		token, err := jwt.NewWithClaims(tc.method, tc.claims).SignedString(s.jwtKey)
 		if err != nil {
@@ -194,7 +194,7 @@ func TestAuthStrictJWTAndFailClosedValidation(t *testing.T) {
 func TestAuthLockPersistsAcrossInstancesAndExpires(t *testing.T) {
 	s, hash := securityAuthFixture(t)
 	for i := 0; i < db.AuthFailureLimit; i++ {
-		out := securityAuthCall(securityAuthMux(s), "/api/auth/login", map[string]string{"username": "ARTEX", "password": "WrongFixturePassword!"}, "")
+		out := securityAuthCall(securityAuthMux(s), "/api/auth/login", map[string]string{"username": "ARCANE", "password": "WrongFixturePassword!"}, "")
 		want := 401
 		if i == db.AuthFailureLimit-1 {
 			want = 429
@@ -204,7 +204,7 @@ func TestAuthLockPersistsAcrossInstancesAndExpires(t *testing.T) {
 		}
 	}
 	restarted := &Server{m: s.m, jwtKey: s.jwtKey}
-	out := securityAuthCall(securityAuthMux(restarted), "/api/auth/login", map[string]string{"username": "ARTEX", "password": "FixturePassword!123"}, "")
+	out := securityAuthCall(securityAuthMux(restarted), "/api/auth/login", map[string]string{"username": "ARCANE", "password": "FixturePassword!123"}, "")
 	if out.Code != 429 || out.Header().Get("Retry-After") == "" {
 		t.Fatalf("lock not persisted: %d", out.Code)
 	}
@@ -216,7 +216,7 @@ func TestAuthLockPersistsAcrossInstancesAndExpires(t *testing.T) {
 		t.Fatalf("active lock bypass: allowed=%v remaining=%v err=%v", allowed, remaining, err)
 	}
 	s.m.pg.Exec(`UPDATE auth_login_state SET locked_until=now()-interval '1 second'`)
-	out = securityAuthCall(securityAuthMux(restarted), "/api/auth/login", map[string]string{"username": "ARTEX", "password": "FixturePassword!123"}, "")
+	out = securityAuthCall(securityAuthMux(restarted), "/api/auth/login", map[string]string{"username": "ARCANE", "password": "FixturePassword!123"}, "")
 	if out.Code != 200 {
 		t.Fatalf("expired lock status=%d", out.Code)
 	}

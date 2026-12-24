@@ -593,7 +593,7 @@ export const api = {
     const url = URL.createObjectURL(await r.blob());
     const a = document.createElement("a");
     a.href = url;
-    a.download = "artex-sast.sarif";
+    a.download = "arcane-sast.sarif";
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1542,6 +1542,14 @@ export const api = {
     get<{ runs: EvalRunScore[] }>(`/evals/runs${caseId ? `?case=${caseId}` : ""}`).then((r) => arr(r.runs)),
   deleteEvalRun: (id: number) => del<{ ok: boolean }>(`/evals/runs/${id}`),
   // Benchmark
+  scans: (kind: ScanKind) => get<{ scans: ModuleScan[] }>(`/scans?kind=${kind}`).then((r) => arr(r.scans)),
+  scan: (id: number) => get<ScanDetail>(`/scans/${id}`),
+  createScan: (job: ScanJob) => post<{ id: number }>("/scans", job),
+  tryAIApp: (job: ScanJob) => post<{ reply: string; raw: string; error: string }>("/scans/ai-try", job),
+  readAPISpec: (job: ScanJob) => post<ScanSpec>("/scans/api-spec", job),
+  scanAction: (id: number, action: "stop" | "repeat" | "finding" | "task" | "summary", body: object = {}) =>
+    post<{ ok: boolean; id?: number | string; ids?: number[]; text?: string }>(`/scans/${id}/${action}`, body),
+  deleteScan: (id: number) => del<{ ok: boolean }>(`/scans/${id}`),
   benchTargets: () => get<{ targets: BenchTarget[] }>("/bench/targets").then((r) => arr(r.targets)),
   benchmarks: () => get<{ benchmarks: BenchSummary[] }>("/bench").then((r) => arr(r.benchmarks)),
   benchmark: (id: number) => get<BenchDetail>(`/bench/${id}`),
@@ -2221,6 +2229,101 @@ export interface BenchTarget {
   about: string;
   source: "built-in" | "case";
   bugs: BenchBug[];
+}
+
+export type ScanKind = "ai" | "api" | "cloud";
+export type ScanSeverity = "critical" | "high" | "medium" | "low" | "info";
+
+export interface ModuleScan {
+  id: number;
+  kind: ScanKind;
+  name: string;
+  config: Record<string, unknown>;
+  status: "running" | "done" | "stopped" | "failed";
+  done: number;
+  total: number;
+  note: string;
+  data?: ScanData | null;
+  review: string;
+  created_at: string;
+  finished_at?: string | null;
+  counts: Record<string, number>;
+}
+
+export interface ScanCell {
+  status: number;
+  verdict: "yes" | "same" | "other" | "denied" | "error";
+}
+
+export interface ScanData {
+  requests?: number;
+  // API test
+  accounts?: string[];
+  rows?: { method: string; url: string; note: string; cells: Record<string, ScanCell> }[] | null;
+  // cloud review
+  account?: string;
+  counts?: Record<string, number>;
+  paths?: { title: string; severity: ScanSeverity; steps: string[] }[];
+}
+
+export interface ScanResult {
+  id: number;
+  key: string;
+  title: string;
+  severity: ScanSeverity;
+  status: "fail" | "lead" | "pass" | "skipped";
+  category: string;
+  target: string;
+  summary: string;
+  fix: string;
+  evidence: { label: string; text: string }[];
+  finding_id: number | null;
+}
+
+export interface ScanDetail {
+  scan: ModuleScan;
+  results: ScanResult[];
+  repeatable: boolean;
+}
+
+export interface ScanSpec {
+  format: string;
+  host: string;
+  count: number;
+  methods: Record<string, number>;
+  values: string[];
+  graphql: boolean;
+}
+
+export interface ScanJob {
+  kind: ScanKind;
+  name: string;
+  authorized: boolean;
+  ai?: {
+    target: {
+      url: string;
+      method: string;
+      headers: Record<string, string>;
+      body: string;
+      reply_path: string;
+      session_path: string;
+    };
+    config: { purpose: string; rules: string[]; secrets: string[]; repeat: number; turns: number };
+    attacker: number;
+    delay_ms: number;
+    max: number;
+  };
+  api?: {
+    source: string;
+    spec: string;
+    base: string;
+    accounts: { name: string; admin: boolean; headers: Record<string, string>; values: Record<string, string> }[];
+    writes: boolean;
+    burst: boolean;
+    delay_ms: number;
+    max: number;
+  };
+  cloud?: { provider: string; regions?: string[]; subscriptions?: string[] } & Record<string, string | string[]>;
 }
 
 export interface BenchAgent {

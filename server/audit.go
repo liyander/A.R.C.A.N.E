@@ -281,7 +281,7 @@ func (s *Server) buildEvidenceBundle(ctx context.Context, taskID int64, by strin
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	m := bundleManifest{Format: "artex-evidence/1", TaskID: taskID, TaskName: t.Name, GeneratedAt: now, GeneratedBy: by}
+	m := bundleManifest{Format: "arcane-evidence/1", TaskID: taskID, TaskName: t.Name, GeneratedAt: now, GeneratedBy: by}
 	for _, n := range names {
 		sum := sha256.Sum256(files[n])
 		m.Files = append(m.Files, bundleFile{Name: n, Size: len(files[n]), SHA256: hex.EncodeToString(sum[:])})

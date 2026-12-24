@@ -122,7 +122,7 @@ type updateProgress struct {
 // updateHub holds the progress of one upgrade and broadcasts it to SSE subscribers.
 //
 // running doubles as the mutual exclusion: a second POST /api/update/apply during an upgrade gets 409 straight away,
-// preventing two goroutines from writing to the same artex.new at once.
+// preventing two goroutines from writing to the same arcane.new at once.
 type updateHub struct {
 	mu      sync.Mutex
 	running bool
@@ -311,7 +311,7 @@ func (s *Server) updateApply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 202, map[string]any{"ok": true, "target": rel.TagName})
 }
 
-// updateRollback actively reverts to the previous version (the artex.old backed up before the swap).
+// updateRollback actively reverts to the previous version (the arcane.old backed up before the swap).
 func (s *Server) updateRollback(w http.ResponseWriter, r *http.Request) {
 	if _, running := updHub.snapshot(); running {
 		writeErr(w, 409, "An update is in progress; cannot roll back")

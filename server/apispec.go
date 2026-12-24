@@ -27,6 +27,7 @@ type SpecEndpoint struct {
 	URL     string         `json:"url"`
 	Params  []db.ParamItem `json:"params"`
 	Summary string         `json:"summary,omitempty"`
+	Auth    *bool          `json:"auth,omitempty"` // whether the spec asks for a sign-in; nil = it does not say
 }
 
 // SpecResult is a parsed spec.
@@ -182,15 +183,59 @@ func (p *oaParser) params(list []any) []db.ParamItem {
 		if name == "" || in == "" {
 			continue
 		}
-		typ := str(m["type"])
-		if sc, ok := m["schema"].(map[string]any); ok && typ == "" {
+		typ, val := str(m["type"]), str(m["example"])
+		if val == "" {
+			val = exampleOf(m)
+		}
+		if sc, ok := m["schema"].(map[string]any); ok {
 			if r := p.ref(sc); r != nil {
-				typ = str(r["type"])
+				if typ == "" {
+					typ = str(r["type"])
+				}
+				if val == "" {
+					val = exampleOf(r)
+				}
 			}
 		}
-		out = append(out, db.ParamItem{Location: in, Name: name, Type: typ, Value: str(m["example"])})
+		out = append(out, db.ParamItem{Location: in, Name: name, Type: typ, Value: val})
 	}
 	return out
+}
+
+// exampleOf finds a value a schema or parameter allows.
+func exampleOf(m map[string]any) string {
+	for _, k := range []string{"example", "default"} {
+		if v := str(m[k]); v != "" {
+			return v
+		}
+	}
+	for _, k := range []string{"enum", "examples"} {
+		if l := listAt(m, k); len(l) > 0 {
+			return str(l[0])
+		}
+	}
+	for _, v := range asMap(m["examples"]) {
+		if s := str(asMap(v)["value"]); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// needsAuth reads a "security" list: nothing in it means open, and an empty
+// entry means that signing in is optional. nil when the key is missing.
+func needsAuth(m map[string]any) *bool {
+	l, ok := m["security"].([]any)
+	if !ok {
+		return nil
+	}
+	yes := len(l) > 0
+	for _, x := range l {
+		if len(asMap(x)) == 0 {
+			yes = false
+		}
+	}
+	return &yes
 }
 
 func (p *oaParser) servers(base string) ([]string, []string) {
@@ -257,6 +302,7 @@ func parseOpenAPI(doc map[string]any, base string, swagger bool) (*SpecResult, e
 		return res, errors.New(strings.Join(warn, "; "))
 	}
 	paths, _ := doc["paths"].(map[string]any)
+	docAuth := needsAuth(doc)
 	keys := make([]string, 0, len(paths))
 	for k := range paths {
 		keys = append(keys, k)
@@ -288,8 +334,12 @@ func parseOpenAPI(doc map[string]any, base string, swagger bool) (*SpecResult, e
 			if summary == "" {
 				summary = str(op["operationId"])
 			}
+			auth := needsAuth(op)
+			if auth == nil {
+				auth = docAuth
+			}
 			for _, srv := range servers {
-				res.Endpoints = append(res.Endpoints, SpecEndpoint{Method: strings.ToUpper(method), URL: srv + path, Params: dedupParams(params), Summary: summary})
+				res.Endpoints = append(res.Endpoints, SpecEndpoint{Method: strings.ToUpper(method), URL: srv + path, Params: dedupParams(params), Summary: summary, Auth: auth})
 				if len(res.Endpoints) >= maxSpecEndpoints {
 					res.Warnings = append(res.Warnings, fmt.Sprintf("stopped at %d endpoints", maxSpecEndpoints))
 					return res, nil

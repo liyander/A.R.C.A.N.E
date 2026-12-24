@@ -57,7 +57,7 @@ var (
 	cveVersionRe = regexp.MustCompile(`^[A-Za-z0-9._\-+]{1,40}$`)
 )
 
-const cveUA = "artex-cve-lookup"
+const cveUA = "arcane-cve-lookup"
 
 func (s *Server) cveCacheDir() string { return filepath.Join(s.m.dir, "cve-cache") }
 

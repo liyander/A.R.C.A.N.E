@@ -217,9 +217,9 @@ func TestInnocentNames(t *testing.T) {
 
 func TestDecompilerSeesNoSecrets(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "x")
-	t.Setenv("ARTEX_PG_DSN", "x")
+	t.Setenv("ARCANE_PG_DSN", "x")
 	for _, e := range childEnv(t.TempDir()) {
-		if strings.HasPrefix(e, "ANTHROPIC") || strings.HasPrefix(e, "ARTEX") {
+		if strings.HasPrefix(e, "ANTHROPIC") || strings.HasPrefix(e, "ARCANE") {
 			t.Fatal(e)
 		}
 	}

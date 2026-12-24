@@ -30,7 +30,7 @@ type ToolSeed struct {
 // Deliberately [excludes] the SDK general tools actool.DefaultTools() (Read/Write/Edit/MultiEdit/LS/Glob/
 // Grep/Bash): every agent always has them, there's no "who to bind them to" trade-off, and most of their documentation is in Prompt()
 // (this table only overrides Description(), which would make a misleading half-override). Not seeded → no DB row → ToolResolve
-// passes them through unchanged without overriding, behaving as before. Only artex's own domain tools enter the table to be managed.
+// passes them through unchanged without overriding, behaving as before. Only arcane's own domain tools enter the table to be managed.
 func builtinToolsByAgent() map[string][]actool.CoreTool {
 	ts := NewToolSet(nil, "")
 	return map[string][]actool.CoreTool{

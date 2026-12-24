@@ -50,7 +50,7 @@ const JOB_VERDICT: Record<string, { label: string; variant: "secondary" | "destr
 const BLANK = `#!/usr/bin/env python3
 """What this reproduces.
 
-Exit 0 when reproduced, 1 when not. Runs through the ARTEX proxy (HTTP(S)_PROXY is set).
+Exit 0 when reproduced, 1 when not. Runs through the ARCANE proxy (HTTP(S)_PROXY is set).
 """
 import sys
 import urllib.request
@@ -223,7 +223,7 @@ function Editor({
               )}
             </>
           ) : (
-            <span>Exit 0 when the result is reproduced, 1 when not. Runs through the ARTEX proxy.</span>
+            <span>Exit 0 when the result is reproduced, 1 when not. Runs through the ARCANE proxy.</span>
           )}
         </CardDescription>
         {poc && (
@@ -327,7 +327,7 @@ function Editor({
           </Button>
         </div>
         <p className="text-muted-foreground text-xs">
-          Running sends the exploit to the live target through the ARTEX proxy (its traffic is recorded). Only run it
+          Running sends the exploit to the live target through the ARCANE proxy (its traffic is recorded). Only run it
           against targets in scope.
         </p>
         {runs.length > 0 && (

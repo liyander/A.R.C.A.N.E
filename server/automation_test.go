@@ -224,7 +224,7 @@ func TestRunRace(t *testing.T) {
 
 func TestEvidenceManifestSignature(t *testing.T) {
 	key := []byte("0123456789abcdef0123456789abcdef")
-	m := bundleManifest{Format: "artex-evidence/1", TaskID: 3, Files: []bundleFile{{Name: "a.json", Size: 2, SHA256: "aa"}}}
+	m := bundleManifest{Format: "arcane-evidence/1", TaskID: 3, Files: []bundleFile{{Name: "a.json", Size: 2, SHA256: "aa"}}}
 	sig, err := signManifest(key, m)
 	if err != nil {
 		t.Fatal(err)

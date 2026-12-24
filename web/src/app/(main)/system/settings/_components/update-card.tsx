@@ -71,7 +71,7 @@ export function UpdateCard() {
   // Poll /api/health until the version changes.
   //
   // The criterion must be "the version changed", not "it's reachable": during the swap the old version briefly starts once
-  // more (only to put artex.new in place and exit immediately), so checking connectivity alone would misreport success.
+  // more (only to put arcane.new in place and exit immediately), so checking connectivity alone would misreport success.
   const waitForNewVersion = React.useCallback(async (fromVersion: string) => {
     setRestarting(true);
     const deadline = Date.now() + RESTART_TIMEOUT_MS;
@@ -93,7 +93,7 @@ export function UpdateCard() {
       }
     }
     setRestarting(false);
-    toast.error("Timed out waiting for the service to restart. Check the backend logs, or make sure artex was started via start.sh / start.bat.");
+    toast.error("Timed out waiting for the service to restart. Check the backend logs, or make sure arcane was started via start.sh / start.bat.");
   }, []);
 
   // Subscribe to update progress. SSE bypasses Next's /api rewrite (that layer buffers, so events wouldn't get through).
@@ -272,7 +272,7 @@ export function UpdateCard() {
             Under Docker, the update only replaces the program itself, not the playwright / nmap toolchain in the image, and
             <span className="font-mono"> docker compose up -d </span>
             rebuilding the container reverts to the version bundled in the image. To upgrade the image as well, run
-            <span className="font-mono"> docker compose pull artex &amp;&amp; docker compose up -d artex</span>.
+            <span className="font-mono"> docker compose build arcane &amp;&amp; docker compose up -d arcane</span>.
           </p>
         )}
 
@@ -309,7 +309,7 @@ export function UpdateCard() {
         <p className="text-xs text-muted-foreground">
           One-click update relies on the supervisor script to restart the program. Start A.R.C.A.N.E. with{" "}
           <span className="font-mono">start.sh</span> (<span className="font-mono">start.bat</span> on Windows); if you
-          run the artex binary directly, it will not be restarted after it exits.
+          run the arcane binary directly, it will not be restarted after it exits.
         </p>
       </CardContent>
     </Card>

@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # =============================================================================
-# ARTEX administrator password reset script
+# ARCANE administrator password reset script
 #
-# The login username is fixed as ARTEX; the password is stored as a bcrypt hash under the
+# The login username is fixed as ARCANE; the password is stored as a bcrypt hash under the
 # auth.password_hash key of the database settings table. After connecting to the database, this script uses pgcrypto to generate the bcrypt hash inside the database
 # and writes it back to that key — fully compatible with the backend login verification (golang.org/x/crypto/bcrypt).
 #
 # Two deployments:
 #   local (default) — connect to the database with psql directly on the host. The connection info is obtained in this priority order:
-#                    command-line arguments > --dsn/$ARTEX_PG_DSN > database.* in config.json
+#                    command-line arguments > --dsn/$ARCANE_PG_DSN > database.* in config.json
 #   docker        — run psql inside the postgres container via `docker compose exec` (or `docker exec`)
 #                    (compose does not expose 5432 to the host by default, so it goes through the container).
 #
 # Usage examples:
 #   ./reset-password.sh                          # local, reads config.json/the environment automatically, prompts for the new password
 #   ./reset-password.sh -p 'NewPass!'            # local, with the new password given directly
-#   ./reset-password.sh --dsn postgres://u:p@h:5432/artex
-#   ./reset-password.sh -H 127.0.0.1 -P 5433 -U autopentest -W pass -d artex
+#   ./reset-password.sh --dsn postgres://u:p@h:5432/arcane
+#   ./reset-password.sh -H 127.0.0.1 -P 5433 -U autopentest -W pass -d arcane
 #   ./reset-password.sh -m docker                # docker deployment (reads POSTGRES_* from .env)
 #   ./reset-password.sh -m docker -c pg-container-name --exec docker
 #
@@ -112,7 +112,7 @@ apply_config_fields() {
 
 # ---- Auto-detect the mode -------------------------------------------------
 if [[ -z "$MODE" ]]; then
-  if [[ -n "$DSN$HOST$USER$DBNAME" || -n "${ARTEX_PG_DSN:-}" || -f "${CONFIG:-config.json}" ]]; then
+  if [[ -n "$DSN$HOST$USER$DBNAME" || -n "${ARCANE_PG_DSN:-}" || -f "${CONFIG:-config.json}" ]]; then
     MODE="local"
   elif command -v docker >/dev/null 2>&1 && [[ -f docker-compose.yml ]]; then
     MODE="docker"
@@ -124,7 +124,7 @@ info "Deployment mode: $MODE"
 
 # ---- Collect the new password ---------------------------------------------
 if [[ -z "$NEWPASS" ]]; then
-  read -r -s -p "Enter the new password (the username is fixed as ARTEX): " NEWPASS; echo >&2
+  read -r -s -p "Enter the new password (the username is fixed as ARCANE): " NEWPASS; echo >&2
   [[ -n "$NEWPASS" ]] || die "Password must not be empty"
   read -r -s -p "Enter it again to confirm: " NEWPASS2; echo >&2
   [[ "$NEWPASS" == "$NEWPASS2" ]] || die "The two entries do not match"
@@ -132,13 +132,13 @@ fi
 [[ -n "$NEWPASS" ]] || die "Password must not be empty"
 
 # Hand the password to psql through an environment variable (read via \getenv, never in argv/ps)
-export ARTEX_RESET_NEWPASS="$NEWPASS"
+export ARCANE_RESET_NEWPASS="$NEWPASS"
 
 # Generate bcrypt inside the database and upsert; the password is escaped automatically with :'newpw'. CREATE EXTENSION is idempotent,
 # and if the database role lacks permission to create extensions it fails here (see the failure branch of run below for the hint).
 SQL=$(cat <<SQL
 \\set ON_ERROR_STOP on
-\\getenv newpw ARTEX_RESET_NEWPASS
+\\getenv newpw ARCANE_RESET_NEWPASS
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 INSERT INTO settings(key, value)
@@ -160,9 +160,9 @@ SQL
 
 # ---- Execute --------------------------------------------------------------
 if [[ "$MODE" == "local" ]]; then
-  # Connection info priority: command line > --dsn/$ARTEX_PG_DSN > config.json
+  # Connection info priority: command line > --dsn/$ARCANE_PG_DSN > config.json
   if [[ -z "$DSN" && -z "$HOST$USER$DBNAME" ]]; then
-    [[ -n "${ARTEX_PG_DSN:-}" ]] && DSN="$ARTEX_PG_DSN"
+    [[ -n "${ARCANE_PG_DSN:-}" ]] && DSN="$ARCANE_PG_DSN"
   fi
   if [[ -z "$DSN" && -z "$HOST$USER$DBNAME" ]]; then
     cfg="${CONFIG:-config.json}"
@@ -190,7 +190,7 @@ if [[ "$MODE" == "local" ]]; then
 
   info "Target database: $target"
   if [[ "$ASSUME_YES" -ne 1 ]]; then
-    read -r -p "Confirm resetting the ARTEX password in this database? [y/N] " ans
+    read -r -p "Confirm resetting the ARCANE password in this database? [y/N] " ans
     [[ "$ans" == "y" || "$ans" == "Y" ]] || die "Cancelled"
   fi
 
@@ -212,29 +212,29 @@ else
     fi
   fi
 
-  # psql credentials inside the container: command line first, then POSTGRES_* from .env, then the compose default (artex)
+  # psql credentials inside the container: command line first, then POSTGRES_* from .env, then the compose default (arcane)
   if [[ -f .env ]]; then
     # shellcheck disable=SC1091
     set -a; . ./.env; set +a
   fi
-  DUSER="${USER:-${POSTGRES_USER:-artex}}"
-  DNAME="${DBNAME:-${POSTGRES_DB:-artex}}"
+  DUSER="${USER:-${POSTGRES_USER:-arcane}}"
+  DNAME="${DBNAME:-${POSTGRES_DB:-arcane}}"
   [[ -n "$DBPASS" ]] && export PGPASSWORD="$DBPASS"
   [[ -z "${PGPASSWORD:-}" && -n "${POSTGRES_PASSWORD:-}" ]] && export PGPASSWORD="$POSTGRES_PASSWORD"
 
   info "Target: psql -U $DUSER -d $DNAME inside container $CONTAINER (exec=$EXEC_KIND)"
   if [[ "$ASSUME_YES" -ne 1 ]]; then
-    read -r -p "Confirm resetting the ARTEX password in this container's database? [y/N] " ans
+    read -r -p "Confirm resetting the ARCANE password in this container's database? [y/N] " ans
     [[ "$ans" == "y" || "$ans" == "Y" ]] || die "Cancelled"
   fi
 
   # -e with only a name and no value → inherited from the current environment, so the password does not appear in the docker command's argv.
   declare -a EXEC_CMD
   if [[ "$EXEC_KIND" == "compose" ]]; then
-    EXEC_CMD=(docker compose exec -T -e ARTEX_RESET_NEWPASS -e PGPASSWORD "$CONTAINER"
+    EXEC_CMD=(docker compose exec -T -e ARCANE_RESET_NEWPASS -e PGPASSWORD "$CONTAINER"
               psql -U "$DUSER" -d "$DNAME" -v ON_ERROR_STOP=1 -q)
   else
-    EXEC_CMD=(docker exec -i -e ARTEX_RESET_NEWPASS -e PGPASSWORD "$CONTAINER"
+    EXEC_CMD=(docker exec -i -e ARCANE_RESET_NEWPASS -e PGPASSWORD "$CONTAINER"
               psql -U "$DUSER" -d "$DNAME" -v ON_ERROR_STOP=1 -q)
   fi
 
@@ -243,5 +243,5 @@ else
   fi
 fi
 
-unset ARTEX_RESET_NEWPASS
-echo "✓ ARTEX administrator password reset. Log in with the username ARTEX and the new password (no service restart needed)."
+unset ARCANE_RESET_NEWPASS
+echo "✓ ARCANE administrator password reset. Log in with the username ARCANE and the new password (no service restart needed)."

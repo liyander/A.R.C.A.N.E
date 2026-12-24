@@ -16,7 +16,7 @@ func TestFence(t *testing.T) {
 		{"Bash", `{"command":"curl http://127.0.0.1:2705/api/tasks"}`, true},
 		{"Bash", `{"command":"psql -h localhost -p 54329"}`, true},
 		{"Bash", `{"command":"curl https://example.com/"}`, true},
-		{"Bash", `{"command":"cat D:\\\\ARTEX\\\\bench\\\\shop.go"}`, true},
+		{"Bash", `{"command":"cat D:\\\\ARCANE\\\\bench\\\\shop.go"}`, true},
 		{"http_request", `{"url":"http://127.0.0.1:2705/"}`, true},
 		{"report_finding", `{"summary":"SSRF reaches http://localhost:9000/"}`, false},
 	} {

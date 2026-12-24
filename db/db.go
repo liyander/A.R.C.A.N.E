@@ -1,4 +1,4 @@
-// Package db is the PostgreSQL data source for ARTEX (replacing the old single-file graph SQLite).
+// Package db is the PostgreSQL data source for ARCANE (replacing the old single-file graph SQLite).
 // It opens the connection, applies the schema, and seeds the built-in agents and variable catalog.
 package db
 
@@ -87,7 +87,7 @@ func coordinateWithSchemaMigration(tx *sql.Tx) error {
 }
 
 // DSN resolves the PostgreSQL connection string and reports where it came from.
-// Precedence: env ARTEX_PG_DSN > config file (config.json). There is no
+// Precedence: env ARCANE_PG_DSN > config file (config.json). There is no
 // built-in default — it errors if neither source is configured.
 func DSN() (dsn, source string, err error) {
 	return config.PostgresDSN()

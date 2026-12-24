@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# ARTEX update script: ① Docker update (pull the new image and rebuild)  ② local build update (rebuild the binary)
+# ARCANE update script: ① Docker update (new image and restart)  ② local build update (rebuild the binary)
 # Counterpart of install.sh: install handles the first deployment, update handles upgrading to a new version.
-# DB migrations need no manual step — artex idempotently reruns schema.sql on every start (including ADD COLUMN/CREATE
+# DB migrations need no manual step — arcane idempotently reruns schema.sql on every start (including ADD COLUMN/CREATE
 # INDEX IF NOT EXISTS), so "restart = migrate". Data (the pgdata volume, ./data, ./skills) is unaffected.
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
@@ -27,26 +27,31 @@ update_docker(){
     || die "docker / docker compose not detected; please deploy with ./install.sh first"
   [ -f .env ] || die ".env not found; please run ./install.sh to complete the first deployment"
 
-  # Optional: upgrade to a specific version tag (if left empty, keep ARTEX_TAG from .env, defaulting to latest)
+  # Optional: upgrade to a specific version tag (if left empty, keep ARCANE_TAG from .env, defaulting to latest)
   local tag; tag="$(ask 'Target image tag (Enter to keep .env / latest)' '')"
   if [ -n "$tag" ]; then
-    if grep -q '^ARTEX_TAG=' .env; then
-      sed -i.bak "s|^ARTEX_TAG=.*|ARTEX_TAG=${tag}|" .env && rm -f .env.bak
+    if grep -q '^ARCANE_TAG=' .env; then
+      sed -i.bak "s|^ARCANE_TAG=.*|ARCANE_TAG=${tag}|" .env && rm -f .env.bak
     else
-      printf '\nARTEX_TAG=%s\n' "$tag" >> .env
+      printf '\nARCANE_TAG=%s\n' "$tag" >> .env
     fi
-    ok "ARTEX_TAG set to ${tag}"
+    ok "ARCANE_TAG set to ${tag}"
   fi
 
-  # Touch only artex: postgres is a fixed 16-alpine and does not need to be upgraded along (pulling it is a pure waste of bandwidth,
-  # and a major version change also carries compatibility risk). artex declares depends_on postgres, so when up is given the service name
+  # Touch only arcane: postgres is a fixed 16-alpine and does not need to be upgraded along (pulling it is a pure waste of bandwidth,
+  # and a major version change also carries compatibility risk). arcane declares depends_on postgres, so when up is given the service name
   # and pg is not running it is brought up automatically, while one already running is kept as-is and not rebuilt.
-  info "Pulling the new image (artex only)…"
-  docker compose pull artex
-  info "Rebuilding and starting (artex migrates the schema automatically on restart)…"
-  docker compose up -d artex
+  if grep -q '^ARCANE_IMAGE=.' .env; then
+    info "Pulling the new image (arcane only)…"
+    docker compose pull arcane
+  else
+    info "Building the new image (arcane only)…"
+    docker compose build arcane
+  fi
+  info "Rebuilding and starting (arcane migrates the schema automatically on restart)…"
+  docker compose up -d arcane
   ok "Update complete → http://localhost:2705"
-  info "View logs: docker compose logs -f artex"
+  info "View logs: docker compose logs -f arcane"
   info "Clean up old images (optional): docker image prune -f"
 }
 
@@ -61,18 +66,18 @@ update_local(){
     ( cd web && npm ci && npm run build:static )
     rm -rf server/webui/dist && cp -r web/out server/webui/dist
     info "Recompiling the embedded single binary…"
-    CGO_ENABLED=0 go build -tags embedui -trimpath -o artex ./cmd/artex
+    CGO_ENABLED=0 go build -tags embedui -trimpath -o arcane ./cmd/arcane
   else
     warn "npm not detected: building the backend **without the embedded frontend** (the frontend must be run separately with npm run dev)"
-    CGO_ENABLED=0 go build -o artex ./cmd/artex
+    CGO_ENABLED=0 go build -o arcane ./cmd/arcane
   fi
-  ok "Build complete → ./artex"
-  warn "Restart the running artex process for it to take effect (the schema is migrated automatically on restart)"
+  ok "Build complete → ./arcane"
+  warn "Restart the running arcane process for it to take effect (the schema is migrated automatically on restart)"
 }
 
 echo "=============================="
-echo "  ARTEX update"
-echo "  1) Docker update (pull the new image and rebuild)"
+echo "  ARCANE update"
+echo "  1) Docker update (new image and restart)"
 echo "  2) Local update (recompile with go)"
 echo "=============================="
 case "$(ask 'Choose' 1)" in

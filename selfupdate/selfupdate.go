@@ -1,4 +1,4 @@
-// Package selfupdate implements ARTEX's one-click in-page update: it pulls the new
+// Package selfupdate implements ARCANE's one-click in-page update: it pulls the new
 // binary from a GitHub Release, verifies and stages it, and swaps it in atomically on the next start.
 //
 // Division of labor (see start.sh / start.bat):
@@ -12,12 +12,12 @@
 //
 // A complete upgrade spans three process starts:
 //
-//	(1) old server receives /api/update/apply → download and verify → stage artex.new → exit 75
-//	(2) script relaunches the old version → Bootstrap finds artex.new → verify + smoke test → swap → exit 75
+//	(1) old server receives /api/update/apply → download and verify → stage arcane.new → exit 75
+//	(2) script relaunches the old version → Bootstrap finds arcane.new → verify + smoke test → swap → exit 75
 //	(3) script relaunches, now running the new version → Bootstrap records an attempt → clears the marker after a successful start
 //
 // Any failed step falls back to the old version: if (2) fails verification, the staged file is deleted and the old version keeps running; if (3) fails to
-// survive until the marker is cleared 3 times in a row (crashes on start), artex.old is swapped back automatically.
+// survive until the marker is cleared 3 times in a row (crashes on start), arcane.old is swapped back automatically.
 package selfupdate
 
 import (
@@ -42,11 +42,11 @@ const maxAttempts = 3
 // elsewhere and break the swap logic outright.
 type Paths struct {
 	Dir     string // directory containing the executable
-	Current string // currently running binary  artex      / artex.exe
-	New     string // staged new version        artex.new  / artex.new.exe
-	Sum     string // sha256 (hex) of new version artex.new.sha256 / artex.new.exe.sha256
-	Old     string // old version backed up before the swap artex.old  / artex.old.exe
-	Marker  string // upgrade state marker      artex.upgrade.json
+	Current string // currently running binary  arcane      / arcane.exe
+	New     string // staged new version        arcane.new  / arcane.new.exe
+	Sum     string // sha256 (hex) of new version arcane.new.sha256 / arcane.new.exe.sha256
+	Old     string // old version backed up before the swap arcane.old  / arcane.old.exe
+	Marker  string // upgrade state marker      arcane.upgrade.json
 }
 
 // ResolvePaths derives all upgrade paths from the current executable.
@@ -106,7 +106,7 @@ func writeMarker(path string, m marker) error {
 }
 
 // cleanStaged removes the staged files. Successful swaps, verification failures and user cancellations all go through it, so a leftover
-// artex.new is not retried on the next start.
+// arcane.new is not retried on the next start.
 func cleanStaged(p Paths) {
 	_ = os.Remove(p.New)
 	_ = os.Remove(p.Sum)

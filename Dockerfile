@@ -1,16 +1,16 @@
 # syntax=docker/dockerfile:1
 #
 # Multi-stage build: static frontend export -> Go single binary (frontend embedded) -> runtime image.
-# The original Docker Hub image (autumn27/artex) is gone, so this repository now supports self-service builds from pure source:
-#   docker compose build        # or docker build -t artex:local .
+# Builds from pure source:
+#   docker compose build        # or docker build -t arcane:local .
 # TARGETARCH is injected automatically by buildx (amd64/arm64); Go cross-compiles without QEMU;
 # the runtime layer only installs tools, and all compilation happens in the build stages.
 # On networks in mainland China you can override the module proxy (defaults are already China-friendly):
 #   --build-arg GOPROXY=https://goproxy.cn,direct
 #   --build-arg NPM_REGISTRY=https://registry.npmmirror.com
-# Releases use --build-arg ARTEX_BINARY_SOURCE=prebuilt to reuse the verified release binary;
-# the default still builds from source and downloads no prebuilt ARTEX artifacts.
-ARG ARTEX_BINARY_SOURCE=source
+# Releases use --build-arg ARCANE_BINARY_SOURCE=prebuilt to reuse the verified release binary;
+# the default still builds from source and downloads no prebuilt ARCANE artifacts.
+ARG ARCANE_BINARY_SOURCE=source
 
 ########## Stage 1: static frontend export ##########
 FROM --platform=$BUILDPLATFORM node:22-bookworm AS web
@@ -27,7 +27,7 @@ RUN NEXT_EXPORT=1 npm run build:static
 FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS gobuild
 ARG TARGETOS
 ARG TARGETARCH
-ARG ARTEX_BUILD_VERSION=dev
+ARG ARCANE_BUILD_VERSION=dev
 ARG GOPROXY=https://goproxy.cn,https://proxy.golang.org,direct
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -37,20 +37,20 @@ RUN go mod download
 COPY . .
 # Static frontend output is copied in from the web stage (.dockerignore already excludes the host's dist, so no conflict)
 COPY --from=web /web/out/ server/webui/dist/
-RUN version="${ARTEX_BUILD_VERSION#v}" \
+RUN version="${ARCANE_BUILD_VERSION#v}" \
     && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" go build \
        -tags embedui -trimpath -ldflags "-s -w -X main.version=${version}" \
-       -o /out/artex ./cmd/artex
+       -o /out/arcane ./cmd/arcane
 
 FROM scratch AS source
-COPY --from=gobuild /out/artex /out/artex
+COPY --from=gobuild /out/arcane /out/arcane
 
 ########## Optional Release input: do not recompile the verified binary ##########
 FROM scratch AS prebuilt
 ARG TARGETARCH
-COPY dist/${TARGETARCH}/artex /out/artex
+COPY dist/${TARGETARCH}/arcane /out/arcane
 
-FROM ${ARTEX_BINARY_SOURCE} AS binary
+FROM ${ARCANE_BINARY_SOURCE} AS binary
 
 ########## Stage 3: runtime image (same as the original: tools + Playwright preinstalled) ##########
 FROM python:3.12-slim-bookworm AS runtime
@@ -80,11 +80,11 @@ RUN npm install -g "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" \
       "@playwright/cli@${PLAYWRIGHT_CLI_VERSION}" "playwright@${PLAYWRIGHT_VERSION}" \
     && playwright-cli --help \
     && playwright install --with-deps chromium \
-    && node -e 'const fs = require("node:fs"), cp = require("node:child_process"); const root = cp.execFileSync("npm", ["root", "-g"], {encoding:"utf8"}).trim(); fs.symlinkSync(require(root + "/playwright").chromium.executablePath(), "/usr/local/bin/artex-chromium");' \
+    && node -e 'const fs = require("node:fs"), cp = require("node:child_process"); const root = cp.execFileSync("npm", ["root", "-g"], {encoding:"utf8"}).trim(); fs.symlinkSync(require(root + "/playwright").chromium.executablePath(), "/usr/local/bin/arcane-chromium");' \
     && rm -rf /var/lib/apt/lists/*
 # MCP/CLI use the Chromium installed in the container by default; no Chrome, display server, or runtime download needed.
 # The container runs as root, so Chromium's process sandbox is unavailable; override this in custom non-root deployments.
-ENV PLAYWRIGHT_MCP_EXECUTABLE_PATH=/usr/local/bin/artex-chromium \
+ENV PLAYWRIGHT_MCP_EXECUTABLE_PATH=/usr/local/bin/arcane-chromium \
     PLAYWRIGHT_MCP_HEADLESS=true \
     PLAYWRIGHT_MCP_SANDBOX=false
 WORKDIR /app
@@ -93,12 +93,12 @@ WORKDIR /app
 RUN ln -s "$(npm root -g)" /app/node_modules \
     && npx --offline --no-install @playwright/mcp --help > /dev/null
 # Single binary produced by the build stage (frontend embedded)
-COPY --from=binary /out/artex /app/artex
+COPY --from=binary /out/arcane /app/arcane
 # Supervisor start script: after the process exits, it decides from the exit code whether to restart it; one-click update from the web page relies on it to swap binaries.
-# It also forwards SIGTERM to artex -- docker stop only signals PID 1;
-# without forwarding, artex never receives it and cannot shut down gracefully, and gets SIGKILLed after 10 seconds.
+# It also forwards SIGTERM to arcane -- docker stop only signals PID 1;
+# without forwarding, arcane never receives it and cannot shut down gracefully, and gets SIGKILLed after 10 seconds.
 COPY start.sh /app/start.sh
-RUN chmod +x /app/artex /app/start.sh
+RUN chmod +x /app/arcane /app/start.sh
 COPY skills/ /app/skills/
 # data/ (SQLite + jwt.key) persistence point
 VOLUME ["/app/data"]

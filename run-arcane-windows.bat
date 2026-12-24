@@ -2,13 +2,13 @@
 rem A.R.C.A.N.E. - one-file launcher for Windows.
 rem
 rem Double-click this file (or run it from a terminal). On first run it:
-rem   1. builds artex.exe from this source tree if it is not already next to this file
-rem      (needs Go and Node.js; skipped when artex.exe is present),
+rem   1. builds arcane.exe from this source tree if it is not already next to this file
+rem      (needs Go and Node.js; skipped when arcane.exe is present),
 rem   2. downloads a portable PostgreSQL into .arcane\pgsql and creates a private database
-rem      (skipped when ARTEX_PG_DSN is already set, so you can use your own PostgreSQL),
+rem      (skipped when ARCANE_PG_DSN is already set, so you can use your own PostgreSQL),
 rem   3. starts the console and opens http://127.0.0.1:2705 in your browser.
 rem Closing the window (or Ctrl+C) stops A.R.C.A.N.E. and the bundled database.
-rem Extra arguments are passed to artex.exe, e.g. run-arcane-windows.bat -addr 127.0.0.1:9000
+rem Extra arguments are passed to arcane.exe, e.g. run-arcane-windows.bat -addr 127.0.0.1:9000
 rem
 rem The PowerShell program below the ::PSBEGIN line is read and run by the line that follows.
 setlocal
@@ -30,7 +30,7 @@ $PgHome   = Join-Path $Work 'pgsql'
 $PgData   = Join-Path $Work 'pgdata'
 $PgPort   = 54329
 $PgUrl    = 'https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip'
-$Exe      = Join-Path $Root 'artex.exe'
+$Exe      = Join-Path $Root 'arcane.exe'
 $Url      = 'http://127.0.0.1:2705'
 $pgStarted = $false
 
@@ -44,8 +44,8 @@ Set-Location $Root
 
 # ---- 1. application binary -------------------------------------------------
 if (-not (Test-Path $Exe)) {
-  Info 'artex.exe not found; building it from source'
-  if (-not (Has 'go'))  { Die 'Go is required to build. Install it with: winget install GoLang.Go  (or put a prebuilt artex.exe next to this file)' }
+  Info 'arcane.exe not found; building it from source'
+  if (-not (Has 'go'))  { Die 'Go is required to build. Install it with: winget install GoLang.Go  (or put a prebuilt arcane.exe next to this file)' }
   if (-not (Has 'npm')) { Die 'Node.js is required to build the web UI. Install it with: winget install OpenJS.NodeJS.LTS' }
   Push-Location (Join-Path $Root 'web')
   try {
@@ -57,14 +57,14 @@ if (-not (Test-Path $Exe)) {
   if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
   New-Item -ItemType Directory -Force -Path $dist | Out-Null
   Copy-Item -Recurse -Force (Join-Path $Root 'web\out\*') $dist
-  Info 'Compiling artex.exe'
-  go build -tags embedui -trimpath -ldflags '-s -w' -o $Exe ./cmd/artex
+  Info 'Compiling arcane.exe'
+  go build -tags embedui -trimpath -ldflags '-s -w' -o $Exe ./cmd/arcane
   if ($LASTEXITCODE) { Die 'go build failed' }
-  Ok 'Built artex.exe'
+  Ok 'Built arcane.exe'
 }
 
 # ---- 2. database -----------------------------------------------------------
-if (-not $env:ARTEX_PG_DSN) {
+if (-not $env:ARCANE_PG_DSN) {
   $pgctl = Join-Path $PgHome 'bin\pg_ctl.exe'
   if (-not (Test-Path $pgctl)) {
     Info 'Downloading portable PostgreSQL (one time, about 300 MB)'
@@ -104,7 +104,7 @@ if (-not $env:ARTEX_PG_DSN) {
     & (Join-Path $PgHome 'bin\createdb.exe') -h 127.0.0.1 -p $PgPort -U arcane arcane
     if ($LASTEXITCODE) { Die 'could not create the database' }
   }
-  $env:ARTEX_PG_DSN = "postgres://arcane:$pw@127.0.0.1:$PgPort/arcane?sslmode=disable"
+  $env:ARCANE_PG_DSN = "postgres://arcane:$pw@127.0.0.1:$PgPort/arcane?sslmode=disable"
 }
 
 # ---- 3. run ---------------------------------------------------------------
@@ -119,7 +119,7 @@ try {
     $code = $LASTEXITCODE
     if ($code -eq 0) { break }
     if ($code -eq 75) { Info 'Restart requested (applying update)'; $delay = 1; continue }
-    Write-Host "[!] artex.exe exited with code $code; restarting in ${delay}s" -ForegroundColor Yellow
+    Write-Host "[!] arcane.exe exited with code $code; restarting in ${delay}s" -ForegroundColor Yellow
     Start-Sleep -Seconds $delay
     $delay = [Math]::Min($delay * 2, 60)
   }

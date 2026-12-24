@@ -45,6 +45,9 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 - **Attack-surface discovery**: JavaScript analysis for hidden endpoints, secrets and source maps, plus scheduled surface watches that alert on new endpoints.
 - **Reverse engineering**: static analysis of binaries, APKs and JARs (hardening, strings, functions, disassembly, Android manifests), cross-references, decompilation with jadx or Ghidra when installed, dependency CVEs, attack-surface export to a task, binary diff, and notes and renames shared with the agents. It works in the console and as agent tools, with an optional AI assistant that sees what you are looking at, uses your tasks, tools and skills, and queues your messages while it works.
 - **Mobile application testing**: upload an APK; agents read its code and test it on a built-in Android phone that you watch live, sign in to and can take over. Nothing extra to install: ARCANE manages the emulator itself.
+- **AI application testing**: attack chat bots, assistants and agents with prompt injection, poisoned documents and attempts to leak instructions or secrets. Hidden markers prove a hit, and one of your models can play the attacker.
+- **API testing**: every operation of an OpenAPI, Swagger, Postman or GraphQL description, called as each of your accounts, with a table of who can reach what.
+- **Cloud review**: a read-only look at your own AWS, Azure, Google Cloud or Kubernetes for public resources, excessive rights and ways to administrator. Keys are never stored.
 - **Memory between tasks**: lessons about a host (WAF behaviour, dead ends, what worked) are saved by agents and operators and given to every later task on that target.
 - **Session upkeep**: recorded login macros that agents replay to log in again when a session expires.
 - **Agent harness**: guards that stop repeated or failing tool calls and unrecorded "confirmed" claims, helper agents for noisy sub-jobs, automatic recall of playbooks and earlier findings, escalation to a stronger model mid-run, operator rules on every tool call, and an evaluation suite to measure changes.
@@ -67,6 +70,7 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 
 - **New name and identity.** The project is now **A.R.C.A.N.E.**, with a new logo and favicon. The repository is [liyander/A.R.C.A.N.E.](https://github.com/liyander/A.R.C.A.N.E.) and the Go module is `github.com/liyander/A.R.C.A.N.E`.
 - **Mobile application testing.** Code analysis of an APK and live testing on ARCANE's own Android phone, with sign-in, two accounts, traffic, hooks and an attacker app for proof.
+- **AI app testing, API testing and Cloud review.** Three new scanning modules under Operate, with proof for each problem, findings by a click and an optional summary by a model.
 - **Lower LLM cost.** Prompt caching for Claude over the whole conversation, budgets that count cached tokens once, and a default budget for new tasks.
 - **AI browser.** A persistent browser in the console with an AI copilot, a second account, DevTools, an element picker, recorded flows and run history. See [Browser, exploits and CVEs](docs/browser-and-exploits.md).
 - **Exploit server, proof clips, CVE lookup and remote access.** Agents host attacker pages, record a GIF of each browser exploit, check identified versions for CVEs, and the console can be reached through a Cloudflare tunnel. See [Browser, exploits and CVEs](docs/browser-and-exploits.md).
@@ -84,7 +88,7 @@ A.R.C.A.N.E. runs teams of LLM agents against an authorised scope and keeps ever
 - **One-file Windows launcher**: `run-arcane-windows.bat` builds, provisions PostgreSQL and starts everything.
 - **English throughout**: the interface, prompts, docs and comments are in English.
 
-**Compatibility:** environment variables (`ARTEX_*`), the `artex` binary, the Docker image and the sign-in username `ARTEX` keep their old names, so existing deployments, scripts and data keep working. The Go module path changed to `github.com/liyander/A.R.C.A.N.E`, and the built-in updater now fetches releases from this repository.
+**Names:** the program, its environment variables (`ARCANE_*`), the Docker service, the default database and the sign-in name (`ARCANE`) all carry the product name now. An existing Docker or manual installation has to rename its variables in `.env`, and keep its `POSTGRES_USER` and `POSTGRES_DB` values set there; the data itself stays as it is.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
@@ -156,16 +160,16 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ## Quick start on Windows (one file)
 
-1. Clone or download this repository (or place a prebuilt `artex.exe` next to the launcher).
+1. Clone or download this repository (or place a prebuilt `arcane.exe` next to the launcher).
 2. Double-click **`run-arcane-windows.bat`**.
 
 On first run it:
 
-- builds the web console and `artex.exe` if `artex.exe` is missing (needs [Go](https://go.dev/dl/) and [Node.js](https://nodejs.org/); install with `winget install GoLang.Go` and `winget install OpenJS.NodeJS.LTS`);
-- downloads a portable PostgreSQL 16 into `.arcane\` and creates a private database with a random password (skipped when `ARTEX_PG_DSN` is set, so you can use your own PostgreSQL);
+- builds the web console and `arcane.exe` if `arcane.exe` is missing (needs [Go](https://go.dev/dl/) and [Node.js](https://nodejs.org/); install with `winget install GoLang.Go` and `winget install OpenJS.NodeJS.LTS`);
+- downloads a portable PostgreSQL 16 into `.arcane\` and creates a private database with a random password (skipped when `ARCANE_PG_DSN` is set, so you can use your own PostgreSQL);
 - starts the console and opens <http://127.0.0.1:2705>.
 
-Closing the window or pressing Ctrl+C stops the app and the bundled database. Extra arguments are passed through, e.g. `run-arcane-windows.bat -addr 127.0.0.1:9000`. On first visit go to `/setup` to set the operator password; the username is always `ARTEX`.
+Closing the window or pressing Ctrl+C stops the app and the bundled database. Extra arguments are passed through, e.g. `run-arcane-windows.bat -addr 127.0.0.1:9000`. On first visit go to `/setup` to set the operator password; the username is always `ARCANE`.
 
 ---
 
@@ -200,8 +204,8 @@ Assets can be synced directly from [ScopeSentry](https://github.com/Autumn-27/Sc
 ### Option 1: one-click install script (recommended)
 
 ```bash
-git clone https://github.com/liyander/A.R.C.A.N.E..git
-cd ARTEX
+git clone https://github.com/liyander/A.R.C.A.N.E..git ARCANE
+cd ARCANE
 ./install.sh
 ```
 
@@ -215,16 +219,15 @@ When it is installed, open **<http://localhost:2705>** (on first visit go to `/s
 ### Option 2: Docker Compose (manual)
 
 ```bash
-git clone https://github.com/liyander/A.R.C.A.N.E..git
-cd ARTEX
+git clone https://github.com/liyander/A.R.C.A.N.E..git ARCANE
+cd ARCANE
 cp .env.example .env          # fill in POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY
-docker compose up -d          # pulls the mianhuatang11/artex image + postgres
+docker compose up -d          # builds the image on the first start, plus postgres
 # → http://localhost:2705
 ```
 
-> The original image source `autumn27/artex` has been removed from Docker Hub, and the image is now self-maintained by this repository as **`mianhuatang11/artex`**.  
-> When the image source is unavailable (or you want to change the code yourself), build locally from pure source: `docker compose build && docker compose up -d`.  
-> The Dockerfile is a multi-stage build (static frontend export → static Go build → runtime image) and by default uses dependency mirrors friendly to mainland China; override them with `--build-arg GOPROXY=... / --build-arg NPM_REGISTRY=...`. The official image supports `linux/amd64` and `linux/arm64`, and Docker picks the matching architecture automatically; to pin a version set `ARTEX_TAG=v0.3.19` in `.env`.
+> The first start builds the image from this repository. To use an image you have published, set `ARCANE_IMAGE` in `.env`.  
+> The Dockerfile is a multi-stage build (static frontend export → static Go build → runtime image) and by default uses dependency mirrors friendly to mainland China; override them with `--build-arg GOPROXY=... / --build-arg NPM_REGISTRY=...`. The Docker image supports `linux/amd64` and `linux/arm64`, and Docker picks the matching architecture automatically; to pin a version set `ARCANE_TAG=v0.3.19` in `.env`.
 
 The image already contains common tools (ripgrep/curl/vim/npm/nmap…); `./skills` and `./data` are persisted through bind mounts.
 
@@ -235,15 +238,15 @@ Legacy SSE services usually establish the event stream with `GET /sse`, then rec
 
 ### Option 3: download the pre-built binary (Releases)
 
-Download the zip for your platform from this repository's [Releases](https://github.com/liyander/A.R.C.A.N.E./releases); after extracting you get `artex` + `start.sh` (`start.bat` on Windows) + `skills/` + `config.example.json`:
+Download the zip for your platform from this repository's [Releases](https://github.com/liyander/A.R.C.A.N.E./releases); after extracting you get `arcane` + `start.sh` (`start.bat` on Windows) + `skills/` + `config.example.json`:
 
 ```bash
 cp config.example.json config.json   # fill in the database connection
 ./start.sh                           # → http://localhost:2705
 ```
 
-> Start it with `start.sh` / `start.bat` rather than running `./artex` directly. It is a supervisor script: after the program exits it decides from the exit code whether to start it again, and **the [one-click update](#option-1-one-click-update-on-the-page-recommended) on the page relies on it to complete the swap**. When running `./artex` directly, it will not be restarted after the update.  
-> Persistent background run: `nohup ./start.sh >artex.log 2>&1 &`.
+> Start it with `start.sh` / `start.bat` rather than running `./arcane` directly. It is a supervisor script: after the program exits it decides from the exit code whether to start it again, and **the [one-click update](#option-1-one-click-update-on-the-page-recommended) on the page relies on it to complete the swap**. When running `./arcane` directly, it will not be restarted after the update.  
+> Persistent background run: `nohup ./start.sh >arcane.log 2>&1 &`.
 
 ### Option 4: build the single binary from source
 
@@ -253,7 +256,7 @@ cd web && npm ci && npm run build:static && cd ..
 # 2) copy into the embed directory
 cp -r web/out server/webui/dist
 # 3) build (the frontend is embedded only with -tags embedui)
-CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
+CGO_ENABLED=0 go build -tags embedui -o arcane ./cmd/arcane
 ./start.sh
 ```
 
@@ -263,70 +266,69 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 
 ```bash
 ./build.sh --release
-# output: dist/artex-0.3.3-*.zip
+# output: dist/arcane-0.3.3-*.zip
 ```
 
-UPX self-extracting binaries may be incompatible with some Linux kernels, virtualization environments or security policies, so they are not enabled by default. Use `ARTEX_TARGETS` to customize the targets; when you have confirmed the target environment is compatible, pass `--upx` explicitly to shrink the binary further:
+UPX self-extracting binaries may be incompatible with some Linux kernels, virtualization environments or security policies, so they are not enabled by default. Use `ARCANE_TARGETS` to customize the targets; when you have confirmed the target environment is compatible, pass `--upx` explicitly to shrink the binary further:
 
 ```bash
-ARTEX_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
+ARCANE_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
 ./build.sh --target linux/amd64 --upx
 ```
 
 Docker images are published with the Release, using the same Linux binaries, start scripts and skills verified by `SHA256SUMS`; the two architectures each complete the PostgreSQL, login and configuration persistence, embedded web page, Chromium, and stop/restart checks on native runners, and the version tag is merged only after they pass. `latest` points only to the current stable Release, and re-publishing an old version does not roll it back.
 
-Maintainers must configure the variable `DOCKERHUB_IMAGE=mianhuatang11/artex` and the encrypted secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` in the repository Actions. Pushing a version tag normally publishes automatically; to re-publish only the Docker image, run `docker-release` manually in Actions and fill in an existing Release tag. If either architecture fails to build or verify, `latest` is not updated; fix it according to the logs and rerun.
+Maintainers must configure the variable `DOCKERHUB_IMAGE=<your namespace>/arcane` and the encrypted secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` in the repository Actions. Pushing a version tag normally publishes automatically; to re-publish only the Docker image, run `docker-release` manually in Actions and fill in an existing Release tag. If either architecture fails to build or verify, `latest` is not updated; fix it according to the logs and rerun.
 
-When building locally from source you can write the version with `--build-arg ARTEX_BUILD_VERSION=v0.3.16`; the default is `dev`. The Playwright tool version is pinned in the Dockerfile, and browsers are downloaded from the official CDN by default; to use a mirror specify `--build-arg PLAYWRIGHT_DOWNLOAD_HOST=...`. To troubleshoot an image run `python3 scripts/smoke-docker.py <image> <version>`; the check uses only a temporary database and an internal network, and does not read the local `.env` or connect to real targets.
+When building locally from source you can write the version with `--build-arg ARCANE_BUILD_VERSION=v0.3.16`; the default is `dev`. The Playwright tool version is pinned in the Dockerfile, and browsers are downloaded from the official CDN by default; to use a mirror specify `--build-arg PLAYWRIGHT_DOWNLOAD_HOST=...`. To troubleshoot an image run `python3 scripts/smoke-docker.py <image> <version>`; the check uses only a temporary database and an internal network, and does not read the local `.env` or connect to real targets.
 
 ---
 
 ## Updating
 
-> An upgrade swaps only the program and leaves data alone: the Postgres data volume `pgdata`, `./data` (jwt.key / SQLite etc.) and `./skills` are all kept. **Database migrations need no manual step** — `artex` idempotently reruns `schema.sql` on every start (including `ADD COLUMN` / `CREATE INDEX IF NOT EXISTS`), i.e. "restart = migrate". It is still recommended to back up `./data` and the database before upgrading.
+> An upgrade swaps only the program and leaves data alone: the Postgres data volume `pgdata`, `./data` (jwt.key / SQLite etc.) and `./skills` are all kept. **Database migrations need no manual step** — `arcane` idempotently reruns `schema.sql` on every start (including `ADD COLUMN` / `CREATE INDEX IF NOT EXISTS`), i.e. "restart = migrate". It is still recommended to back up `./data` and the database before upgrading.
 
 ### Option 1: one-click update on the page (recommended)
 
 On the **System settings** page (**Platform → System settings**, `/system/settings`), the **Version and updates** card lets you check for and install new versions directly, without logging in to the server.
 
-After clicking "Update": download the release package for the current platform → compare it with the Release's `SHA256SUMS` → smoke-test the new binary with `-h` → stage it as `artex.new` → the program exits, and `start.sh` / `start.bat` starts it again and completes the swap. The page waits until the new version is online and then refreshes automatically.
+After clicking "Update": download the release package for the current platform → compare it with the Release's `SHA256SUMS` → smoke-test the new binary with `-h` → stage it as `arcane.new` → the program exits, and `start.sh` / `start.bat` starts it again and completes the swap. The page waits until the new version is online and then refreshes automatically.
 
-- **A failure never leaves a broken program**: if verification or the smoke test fails, the staged file is discarded and the current version keeps running; if the new version fails to start 3 times in a row after the swap, it rolls back to `artex.old` automatically (the failed one is kept as `artex.failed` for troubleshooting).
-- **You can roll back at any time**: the previous version is kept as `artex.old`, and the card has "Roll back to previous version". Note that the database schema is not rolled back.
+- **A failure never leaves a broken program**: if verification or the smoke test fails, the staged file is discarded and the current version keeps running; if the new version fails to start 3 times in a row after the swap, it rolls back to `arcane.old` automatically (the failed one is kept as `arcane.failed` for troubleshooting).
+- **You can roll back at any time**: the previous version is kept as `arcane.old`, and the card has "Roll back to previous version". Note that the database schema is not rolled back.
 - **An update interrupts running tasks** — an update is a restart, so do it when idle.
 - **Development builds get no updates**: it is disabled when the version is `dev` or a `git describe` with a suffix, to avoid an official release overwriting the binary being debugged locally.
-- **Under Docker only the program is swapped, not the image**: tool chains such as playwright / nmap inside the image are not upgraded with it, and after `docker compose up -d` recreates the container it falls back to the version bundled with the image. To upgrade the image as well, still use `docker compose pull artex && docker compose up -d artex`.
+- **Under Docker only the program is swapped, not the image**: tool chains such as playwright / nmap inside the image are not upgraded with it, and after `docker compose up -d` recreates the container it falls back to the version bundled with the image. To upgrade the image as well, still use `docker compose build arcane && docker compose up -d arcane`.
 - When accessing GitHub requires a proxy, configure the **global proxy** on the same page and the update chain will use it. Updates are downloaded only from GitHub domains and HTTPS is enforced.
 
 ### Option 2: one-click update script
 
 ```bash
-cd ARTEX
+cd ARCANE
 ./update.sh
 ```
 
 The script first optionally runs `git pull` to fetch the latest code, then lets you choose **① Docker update** or **② local build update** (the counterpart of `install.sh`):
 
-- **① Docker**: you can specify the target image tag (press Enter to keep `ARTEX_TAG` from `.env`, defaulting to `latest`) → `docker compose pull` → `docker compose up -d` (restarting on a new image migrates automatically).
-- **② Local**: rebuild the static frontend output → recompile `./artex` (restart the process afterwards for it to take effect).
+- **① Docker**: you can specify the target image tag (press Enter to keep `ARCANE_TAG` from `.env`, defaulting to `latest`) → builds the new image, or pulls it when `ARCANE_IMAGE` is set → `docker compose up -d` (restarting on a new image migrates automatically).
+- **② Local**: rebuild the static frontend output → recompile `./arcane` (restart the process afterwards for it to take effect).
 
 ### Option 3: Docker Compose (manual)
 
 ```bash
-cd ARTEX
+cd ARCANE
 git pull                       # update compose / scripts (optional)
-# pin a version: set ARTEX_TAG=v0.3.19 in .env; if unset, latest is used
-docker compose pull artex
-docker compose up -d artex     # restart on the new image → the schema migrates automatically
+docker compose build arcane
+docker compose up -d arcane     # restart on the new image → the schema migrates automatically
 docker image prune -f          # clean up old images (optional)
 ```
 
 ### Option 4: pre-built binary (Releases)
 
-Download the new version zip from [Releases](https://github.com/liyander/A.R.C.A.N.E./releases), stop the old process, overwrite `artex` and `skills/` (keeping your `config.json` and `data/`), and restart:
+Download the new version zip from [Releases](https://github.com/liyander/A.R.C.A.N.E./releases), stop the old process, overwrite `arcane` and `skills/` (keeping your `config.json` and `data/`), and restart:
 
 ```bash
-cp -r <extracted-dir>/skills ./ && cp <extracted-dir>/artex ./
+cp -r <extracted-dir>/skills ./ && cp <extracted-dir>/arcane ./
 ./start.sh
 ```
 
@@ -336,7 +338,7 @@ cp -r <extracted-dir>/skills ./ && cp <extracted-dir>/artex ./
 git pull
 cd web && npm ci && npm run build:static && cd ..
 cp -r web/out server/webui/dist
-CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
+CGO_ENABLED=0 go build -tags embedui -o arcane ./cmd/arcane
 # restart ./start.sh
 ```
 
@@ -344,24 +346,24 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 
 ## Configuration
 
-**Database** (`config.json`, or override with the environment variable `ARTEX_PG_DSN`):
+**Database** (`config.json`, or override with the environment variable `ARCANE_PG_DSN`):
 
 ```json
 {
   "database": {
     "host": "127.0.0.1", "port": 5432,
-    "user": "artex", "password": "yourpass",
-    "dbname": "artex", "sslmode": "disable"
+    "user": "arcane", "password": "yourpass",
+    "dbname": "arcane", "sslmode": "disable"
   }
 }
 ```
 
 **LLM**: `export ANTHROPIC_API_KEY=sk-...` (or `OPENAI_API_KEY`); it can also be filled in on the "LLM configuration" page of the UI.  
-Optional: `ARTEX_LLM_PROVIDER` / `ARTEX_LLM_MODEL` / `ARTEX_LLM_BASE_URL` / `ARTEX_LLM_PROXY`.
+Optional: `ARCANE_LLM_PROVIDER` / `ARCANE_LLM_MODEL` / `ARCANE_LLM_BASE_URL` / `ARCANE_LLM_PROXY`.
 
 **Concurrency**: the number of work agents per task is configured in "System settings" (default 3).
 
-**Common flags**: `./start.sh -addr 127.0.0.1:2705 -proxy 127.0.0.1:8788` (`-addr` frontend+API, `-proxy` traffic recording proxy). The start script passes the arguments through to `artex` as-is.
+**Common flags**: `./start.sh -addr 127.0.0.1:2705 -proxy 127.0.0.1:8788` (`-addr` frontend+API, `-proxy` traffic recording proxy). The start script passes the arguments through to `arcane` as-is.
 
 **Callback server**: listens on `:8790` for out-of-band callbacks. Targets must reach it, so set its public address on **Evidence → Callbacks** and open the port (or a tunnel) to the internet. Set the listen address to `off` there to disable it. With Docker, publish it by adding `- "8790:8790"` to `ports:` in `docker-compose.yml`. See [Hunting tools](docs/hunting-tools.md#out-of-band-callbacks).
 
@@ -422,7 +424,7 @@ In this version the history is viewed through the finding details and sessions; 
 ./dev.sh    # backend (:2705) + traffic proxy (:8788) + frontend next dev (:5173) → http://localhost:5173
 ```
 
-- Backend: `go run ./cmd/artex` (without `-tags embedui` the frontend is not embedded)
+- Backend: `go run ./cmd/arcane` (without `-tags embedui` the frontend is not embedded)
 - Frontend: `cd web && npm run dev` (`/api` is reverse-proxied to the backend, with hot reload)
 - Tests: `go test ./...`
 - Web checks: `cd web && npx tsc --noEmit && npx biome check src`

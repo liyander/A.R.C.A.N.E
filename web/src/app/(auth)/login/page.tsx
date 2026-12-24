@@ -58,7 +58,7 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      const { token } = await operatorApi.login("ARTEX", password);
+      const { token } = await operatorApi.login("ARCANE", password);
       auth.setToken(token);
       window.location.replace("/dashboard");
     } catch (err) {
@@ -86,7 +86,7 @@ export default function LoginPage() {
             id="username"
             name="username"
             autoComplete="username"
-            value="ARTEX"
+            value="ARCANE"
             readOnly
             className="h-11 bg-muted"
           />

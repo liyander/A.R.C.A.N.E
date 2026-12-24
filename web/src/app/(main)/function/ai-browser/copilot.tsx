@@ -39,7 +39,7 @@ export interface CopilotProfile {
 
 const BROWSER: Omit<CopilotProfile, "context"> = {
   agent: "browserpilot",
-  store: "artex.aiBrowser.conversation",
+  store: "arcane.aiBrowser.conversation",
   title: "AI browser",
   intro:
     "Ask the copilot to explore or test the page you have open. It drives this browser; you see every step and can take over at any time.",

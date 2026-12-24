@@ -107,14 +107,14 @@ func (s *Server) browserStreamAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Time{})
-	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=artexframe")
+	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=arcaneframe")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
 	send := func(img []byte) error {
 		if img == nil {
 			return nil
 		}
-		if _, err := fmt.Fprintf(w, "--artexframe\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", len(img)); err != nil {
+		if _, err := fmt.Fprintf(w, "--arcaneframe\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", len(img)); err != nil {
 			return err
 		}
 		if _, err := w.Write(img); err != nil {

@@ -416,7 +416,7 @@ func (s *Server) sastExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/sarif+json")
-	w.Header().Set("Content-Disposition", `attachment; filename="artex-sast.sarif"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="arcane-sast.sarif"`)
 	_, _ = w.Write(data)
 }
 

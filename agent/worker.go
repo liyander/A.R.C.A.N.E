@@ -101,7 +101,7 @@ func WorkerSessionID(explorationID, intentID int64) string {
 	return fmt.Sprintf("exp%d-worker-i%d", explorationID, intentID)
 }
 
-const workerChatMarkerPrefix = "<!-- ARTEX_WORKER_CHAT:"
+const workerChatMarkerPrefix = "<!-- ARCANE_WORKER_CHAT:"
 
 func workerChatMarker(requestID string) string {
 	return workerChatMarkerPrefix + requestID + " -->"
@@ -245,7 +245,7 @@ func schannelCurlHome(caCert string) string {
 		return ""
 	}
 	dir := filepath.Join(filepath.Dir(caCert), "curlhome")
-	body := fmt.Sprintf("# Written by ARTEX: trust the recording proxy's CA (Schannel curl ignores CURL_CA_BUNDLE).\ncacert = \"%s\"\nssl-no-revoke\n", filepath.ToSlash(caCert))
+	body := fmt.Sprintf("# Written by ARCANE: trust the recording proxy's CA (Schannel curl ignores CURL_CA_BUNDLE).\ncacert = \"%s\"\nssl-no-revoke\n", filepath.ToSlash(caCert))
 	curlHomeOnce.Do(func() {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return

@@ -37,13 +37,13 @@ Thumbs.db
 /sidequestion/validation-*.json
 
 # Single-binary output with the embedded frontend
-/artex
+/arcane
 # Intermediate files left next to the executable by one-click update (staging / backup / failed version / upgrade marker)
-/artex.new
-/artex.new.sha256
-/artex.old
-/artex.failed
-/artex.upgrade.json
+/arcane.new
+/arcane.new.sha256
+/arcane.old
+/arcane.failed
+/arcane.upgrade.json
 /server/webui/dist/
 /dist/
 
@@ -62,4 +62,4 @@ Thumbs.db
 /Dockerfile.bench
 /Dockerfile.bench.v2
 /.arcane/
-/artex.exe
+/arcane.exe

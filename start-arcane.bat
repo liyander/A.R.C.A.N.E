@@ -7,7 +7,7 @@ rem   start-arcane.bat dev    development mode: Next.js dev server with hot relo
 rem                           -> http://127.0.0.1:5173 (/api forwarded to :2705); slower pages
 rem
 rem It provisions a portable PostgreSQL in .arcane\ on first run (about 300 MB, one time) and
-rem starts it (skipped when ARTEX_PG_DSN is already set), installs web dependencies if needed,
+rem starts it (skipped when ARCANE_PG_DSN is already set), installs web dependencies if needed,
 rem builds what changed since the last run, starts everything and opens your browser.
 rem In fast mode the UI is rebuilt only when files under web\ changed (about a minute).
 rem Ctrl+C (or closing the window) stops the app and the bundled database.
@@ -37,10 +37,10 @@ $ProxyPort   = 8788
 $WebPort     = 5173
 $DevMode     = " $env:ARCANE_ARGS " -match '\s-{0,2}dev\s'
 if ($DevMode) {
-  $BackendExe = Join-Path $Work 'artex-dev.exe'
+  $BackendExe = Join-Path $Work 'arcane-dev.exe'
   $Url        = "http://127.0.0.1:$WebPort"
 } else {
-  $BackendExe = Join-Path $Work 'artex.exe'
+  $BackendExe = Join-Path $Work 'arcane.exe'
   $Url        = "http://127.0.0.1:$BackendPort"
 }
 $WebDir      = Join-Path $Root 'web'
@@ -105,8 +105,8 @@ foreach ($port in $needPorts) {
 
 try {
   # ---- 1. database ------------------------------------------------------------
-  if ($env:ARTEX_PG_DSN) {
-    Info 'Using the database from ARTEX_PG_DSN'
+  if ($env:ARCANE_PG_DSN) {
+    Info 'Using the database from ARCANE_PG_DSN'
   } else {
     $pgctl = Join-Path $PgHome 'bin\pg_ctl.exe'
     if (-not (Test-Path $pgctl)) {
@@ -146,7 +146,7 @@ try {
       & (Join-Path $PgHome 'bin\createdb.exe') -h 127.0.0.1 -p $PgPort -U arcane arcane
       if ($LASTEXITCODE) { Die 'could not create the database' }
     }
-    $env:ARTEX_PG_DSN = "postgres://arcane:$pw@127.0.0.1:$PgPort/arcane?sslmode=disable"
+    $env:ARCANE_PG_DSN = "postgres://arcane:$pw@127.0.0.1:$PgPort/arcane?sslmode=disable"
     Ok 'Database ready'
   }
 
@@ -186,8 +186,8 @@ try {
 
   # ---- 4. backend ---------------------------------------------------------------
   Info 'Building the backend'
-  if ($DevMode) { go build -o $BackendExe ./cmd/artex }
-  else          { go build -tags embedui -trimpath -o $BackendExe ./cmd/artex }
+  if ($DevMode) { go build -o $BackendExe ./cmd/arcane }
+  else          { go build -tags embedui -trimpath -o $BackendExe ./cmd/arcane }
   if ($LASTEXITCODE) { Die 'go build failed. If it could not download (e.g. "lookup proxy.golang.org: no such host"), check your network/DNS or set a reachable mirror first, e.g.  $env:GOPROXY = "https://goproxy.io,direct"' }
   $backendArgs = @('-addr', "127.0.0.1:$BackendPort", '-proxy', "127.0.0.1:$ProxyPort")
   Info "Starting the backend on 127.0.0.1:$BackendPort (traffic proxy 127.0.0.1:$ProxyPort)"

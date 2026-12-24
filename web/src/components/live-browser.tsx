@@ -234,7 +234,7 @@ export function LiveBrowser({ taskId }: { taskId?: string }) {
   } else if (!available) {
     body = (
       <p className="text-muted-foreground text-sm">
-        No Chrome or Edge was found on the server. Install one, or set ARTEX_CHROME to its path.
+        No Chrome or Edge was found on the server. Install one, or set ARCANE_CHROME to its path.
       </p>
     );
   } else if (tabs.length === 0) {

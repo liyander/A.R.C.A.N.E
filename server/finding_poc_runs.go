@@ -140,7 +140,7 @@ func (s *Server) findingPoCRuns(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 501, "resource limits are unavailable")
 		return
 	}
-	dir, err := os.MkdirTemp("", "artex-poc-")
+	dir, err := os.MkdirTemp("", "arcane-poc-")
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return

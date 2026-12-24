@@ -1,6 +1,6 @@
 # `/btw` test guide
 
-Verification of side questions focuses on context isolation, budget, concurrency, recovery and UI behavior. Tests use a disposable PostgreSQL database and controlled model fixtures; database cases need `ARTEX_PG_DSN` set and must not point at a production database.
+Verification of side questions focuses on context isolation, budget, concurrency, recovery and UI behavior. Tests use a disposable PostgreSQL database and controlled model fixtures; database cases need `ARCANE_PG_DSN` set and must not point at a production database.
 
 ## Engineering checks
 

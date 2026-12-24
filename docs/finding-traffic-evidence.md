@@ -84,10 +84,10 @@ Archive v3 collects snapshots and bodies by the finding's binding relationships,
 
 ## Verification and boundaries
 
-Give each test package its own freshly created PostgreSQL test database, specified through `ARTEX_PG_DSN`, so leftover task/model fixtures do not trigger background runs. Run the full tests of the relevant packages and confirm nothing was skipped because of missing configuration:
+Give each test package its own freshly created PostgreSQL test database, specified through `ARCANE_PG_DSN`, so leftover task/model fixtures do not trigger background runs. Run the full tests of the relevant packages and confirm nothing was skipped because of missing configuration:
 
 ```sh
-# Before running each package, set ARTEX_PG_DSN to the corresponding separate test database; an explicitly configured failure must raise an error.
+# Before running each package, set ARCANE_PG_DSN to the corresponding separate test database; an explicitly configured failure must raise an error.
 go test ./<package> -count=1
 go test -race -p 1 ./evidence ./db ./agent ./server -run 'TestEvidence|TestFindingTraffic|TestFindingEvidence|TestReportFindingAtomicContract|TestTaskArchive'
 ```

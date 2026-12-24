@@ -310,7 +310,7 @@ export default function NotifyPage() {
             <Label htmlFor="n-base">Link base URL</Label>
             <Input
               id="n-base"
-              placeholder="https://artex.example.com"
+              placeholder="https://arcane.example.com"
               value={baseURL}
               onChange={(e) => setBaseURL(e.target.value)}
             />

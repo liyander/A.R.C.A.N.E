@@ -1,4 +1,4 @@
-# ARTEX `/btw`
+# ARCANE `/btw`
 
 Regular chat, the task MainAgent, and the current task's own Workers support independent side questions. Type `/btw question` in the main input box to submit one; an empty `/btw` or the "Side question" button opens the history. Desktop uses a resizable side panel, and mobile uses a Drawer.
 
@@ -63,4 +63,4 @@ The question limit is 4000 characters. No snapshot, a changed model configuratio
 
 For regression cases, reproduction commands and UI checks see the [test guide](VALIDATION.md).
 
-The standalone request follows [Grok CLI side-question.ts (pinned commit)](https://github.com/superagent-ai/grok-cli/blob/fb97af83f06dca873281d60168430f06c8de6324/src/utils/side-question.ts), and run isolation follows [OpenCode (pinned commit)](https://github.com/anomalyco/opencode/tree/b3f1a96c6dd7adeb28b36dd11add1998fc84d67b). ARTEX's context uses norma's structured messages and does not splice text together from frontend logs.
+The standalone request follows [Grok CLI side-question.ts (pinned commit)](https://github.com/superagent-ai/grok-cli/blob/fb97af83f06dca873281d60168430f06c8de6324/src/utils/side-question.ts), and run isolation follows [OpenCode (pinned commit)](https://github.com/anomalyco/opencode/tree/b3f1a96c6dd7adeb28b36dd11add1998fc84d67b). ARCANE's context uses norma's structured messages and does not splice text together from frontend logs.

@@ -464,7 +464,7 @@ var (
 
 func findBrowser() string {
 	browserOnce.Do(func() {
-		cands := []string{os.Getenv("ARTEX_CHROME")}
+		cands := []string{os.Getenv("ARCANE_CHROME")}
 		for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)", "LocalAppData"} {
 			if d := os.Getenv(env); d != "" {
 				cands = append(cands,
@@ -517,7 +517,7 @@ func (s *Server) proofScreenshot(ctx context.Context, pageURL, body string) stri
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return ""
 	}
-	tmp, err := os.MkdirTemp("", "artex-shot-")
+	tmp, err := os.MkdirTemp("", "arcane-shot-")
 	if err != nil {
 		return ""
 	}

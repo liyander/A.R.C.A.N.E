@@ -48,9 +48,6 @@ jobs:
             echo 'Expected a version tag such as v0.3.16' >&2; exit 1;
           }
           image="$DOCKERHUB_IMAGE"
-          if [[ -z "$image" && "$GITHUB_REPOSITORY" == 'liyander/A.R.C.A.N.E.' ]]; then
-            image=autumn27/artex
-          fi
           [[ "$image" =~ ^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9._-]*$ ]] || {
             echo 'Set DOCKERHUB_IMAGE to an explicitly owned namespace/image' >&2; exit 1;
           }
@@ -88,7 +85,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          package="artex-$VERSION-linux-$ARCH"
+          package="arcane-$VERSION-linux-$ARCH"
           mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/image/dist/$ARCH"
           cd "$RUNNER_TEMP/release"
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
@@ -98,7 +95,7 @@ jobs:
           test "$(wc -l < selected.sha256)" -eq 1
           sha256sum --check selected.sha256
           unzip -q "$package.zip"
-          cp "$package/artex" "$RUNNER_TEMP/image/dist/$ARCH/artex"
+          cp "$package/arcane" "$RUNNER_TEMP/image/dist/$ARCH/arcane"
           cp "$package/start.sh" "$RUNNER_TEMP/image/start.sh"
           cp -R "$package/skills" "$RUNNER_TEMP/image/skills"
       - uses: docker/setup-buildx-action@v3
@@ -115,21 +112,21 @@ jobs:
           sbom: false
           tags: ${{ env.IMAGE }}:${{ env.RELEASE_TAG }}-${{ matrix.arch }}
           build-args: |
-            ARTEX_BINARY_SOURCE=prebuilt
+            ARCANE_BINARY_SOURCE=prebuilt
             NPM_REGISTRY=https://registry.npmjs.org
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ needs.prepare.outputs.revision }}
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.url=https://github.com/${{ github.repository }}/releases/tag/${{ env.RELEASE_TAG }}
-          cache-from: type=gha,scope=artex-runtime-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=artex-runtime-${{ matrix.arch }}
+          cache-from: type=gha,scope=arcane-runtime-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=arcane-runtime-${{ matrix.arch }}
       - name: Verify the packaged binary is identical to the Release
         shell: bash
         run: |
           set -euo pipefail
-          expected="$(sha256sum "$RUNNER_TEMP/image/dist/$ARCH/artex" | cut -d ' ' -f 1)"
-          actual="$(docker run --rm --entrypoint sha256sum "$IMAGE:$RELEASE_TAG-$ARCH" /app/artex | cut -d ' ' -f 1)"
+          expected="$(sha256sum "$RUNNER_TEMP/image/dist/$ARCH/arcane" | cut -d ' ' -f 1)"
+          actual="$(docker run --rm --entrypoint sha256sum "$IMAGE:$RELEASE_TAG-$ARCH" /app/arcane | cut -d ' ' -f 1)"
           test "$expected" = "$actual"
       - name: Run database, API, UI, browser and shutdown checks
         run: python3 scripts/smoke-docker.py "$IMAGE:$RELEASE_TAG-$ARCH" "$VERSION" --platform "linux/$ARCH"

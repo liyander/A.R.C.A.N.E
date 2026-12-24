@@ -19,7 +19,7 @@ def docker(*args, capture=False):
 def wait_for_database(name):
     for _ in range(60):
         result = subprocess.run(
-            ["docker", "exec", name, "pg_isready", "-U", "artex", "-d", "artex"],
+            ["docker", "exec", name, "pg_isready", "-U", "arcane", "-d", "arcane"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         if result.returncode == 0:
@@ -59,9 +59,9 @@ try:
 except urllib.error.HTTPError as error:
     assert error.code == 401, error.code
 path = '/api/auth/login' if initialized else '/api/auth/init'
-credentials = {'password': 'ArtexSmokeUpdated2026!' if initialized else 'ArtexSmokeOnly2026!'}
+credentials = {'password': 'ArcaneSmokeUpdated2026!' if initialized else 'ArcaneSmokeOnly2026!'}
 if initialized:
-    credentials['username'] = 'ARTEX'
+    credentials['username'] = 'ARCANE'
 token = json.loads(request(path, credentials))['token']
 config = json.loads(request('/api/intercept/judge', token=token))
 assert 'retry_count' in config and 'retry_interval_ms' in config, config
@@ -94,28 +94,28 @@ else:
             conn.close()
 if not initialized:
     request('/api/auth/change-password', {'old_password': credentials['password'],
-                                         'new_password': 'ArtexSmokeUpdated2026!'}, token)
+                                         'new_password': 'ArcaneSmokeUpdated2026!'}, token)
     try:
         request('/api/intercept/judge', token=token)
         raise AssertionError('old session survived password change')
     except urllib.error.HTTPError as error:
         assert error.code == 401, error.code
-    token = json.loads(request('/api/auth/login', {'username': 'ARTEX',
-                      'password': 'ArtexSmokeUpdated2026!'}))['token']
+    token = json.loads(request('/api/auth/login', {'username': 'ARCANE',
+                      'password': 'ArcaneSmokeUpdated2026!'}))['token']
     for attempt in range(5):
         try:
-            request('/api/auth/login', {'username': 'ARTEX', 'password': 'IncorrectSmokePassword!'})
+            request('/api/auth/login', {'username': 'ARCANE', 'password': 'IncorrectSmokePassword!'})
             raise AssertionError('incorrect password accepted')
         except urllib.error.HTTPError as error:
             assert error.code == (429 if attempt == 4 else 401), error.code
     try:
-        request('/api/auth/login', {'username': 'ARTEX', 'password': 'ArtexSmokeUpdated2026!'})
+        request('/api/auth/login', {'username': 'ARCANE', 'password': 'ArcaneSmokeUpdated2026!'})
         raise AssertionError('locked account accepted login')
     except urllib.error.HTTPError as error:
         assert error.code == 429 and error.headers.get('Retry-After'), error.code
     # An already-authenticated owner can change the password to clear a lock.
-    request('/api/auth/change-password', {'old_password': 'ArtexSmokeUpdated2026!',
-                                         'new_password': 'ArtexSmokeUpdated2026!'}, token)
+    request('/api/auth/change-password', {'old_password': 'ArcaneSmokeUpdated2026!',
+                                         'new_password': 'ArcaneSmokeUpdated2026!'}, token)
 print('PASS version, database migrations, embedded UI, session revocation, lockout, bounded authentication reads and persisted settings')
 '''
 
@@ -145,12 +145,12 @@ TOOL_CHECK = r'''
 import json, selectors, subprocess
 url = 'http://127.0.0.1:2705/login'
 try:
-    opened = subprocess.check_output(['playwright-cli', '-s=artex-smoke', 'open', url], text=True, timeout=60)
+    opened = subprocess.check_output(['playwright-cli', '-s=arcane-smoke', 'open', url], text=True, timeout=60)
     assert '### Error' not in opened and url in opened, opened
-    snapshot = subprocess.check_output(['playwright-cli', '-s=artex-smoke', 'snapshot'], text=True, timeout=30)
+    snapshot = subprocess.check_output(['playwright-cli', '-s=arcane-smoke', 'snapshot'], text=True, timeout=30)
     assert '### Error' not in snapshot and url in snapshot, snapshot
 finally:
-    subprocess.run(['playwright-cli', '-s=artex-smoke', 'close'], check=False, timeout=30)
+    subprocess.run(['playwright-cli', '-s=arcane-smoke', 'close'], check=False, timeout=30)
 print('PASS playwright-cli: opened and inspected local login page')
 process = subprocess.Popen(['npx', '--offline', '--no-install', '@playwright/mcp', '--headless'],
                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
@@ -172,7 +172,7 @@ def rpc(identifier, method, params):
             return result['result']
 try:
     rpc(1, 'initialize', {'protocolVersion': '2024-11-05', 'capabilities': {},
-                         'clientInfo': {'name': 'artex-image-smoke', 'version': '1'}})
+                         'clientInfo': {'name': 'arcane-image-smoke', 'version': '1'}})
     process.stdin.write((json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) + '\n').encode())
     process.stdin.flush()
     result = rpc(2, 'tools/call', {'name': 'browser_navigate', 'arguments': {'url': url}})
@@ -203,7 +203,7 @@ def main():
     parser.add_argument("version", help="expected /api/health version, without v")
     parser.add_argument("--platform", choices=["linux/amd64", "linux/arm64"])
     options = parser.parse_args()
-    prefix = "artex-smoke-" + uuid.uuid4().hex[:12]
+    prefix = "arcane-smoke-" + uuid.uuid4().hex[:12]
     network, postgres, app = prefix, prefix + "-pg", prefix + "-app"
     platform = ["--platform", options.platform] if options.platform else []
     try:
@@ -214,12 +214,12 @@ def main():
                 raise RuntimeError(f"expected {options.platform}, image is {actual}")
         docker("network", "create", "--internal", network)
         docker("run", "--detach", "--name", postgres, "--network", network,
-               "--network-alias", "postgres", "--env", "POSTGRES_USER=artex",
-               "--env", "POSTGRES_DB=artex", "--env", "POSTGRES_PASSWORD=smoke-only",
+               "--network-alias", "postgres", "--env", "POSTGRES_USER=arcane",
+               "--env", "POSTGRES_DB=arcane", "--env", "POSTGRES_PASSWORD=smoke-only",
                "postgres:16-alpine")
         wait_for_database(postgres)
         docker("run", "--detach", *platform, "--name", app, "--network", network,
-               "--env", "ARTEX_PG_DSN=postgres://artex:smoke-only@postgres:5432/artex?sslmode=disable",
+               "--env", "ARCANE_PG_DSN=postgres://arcane:smoke-only@postgres:5432/arcane?sslmode=disable",
                options.image)
         for restarted in (False, True):
             docker("exec", "--env", f"EXPECTED_VERSION={options.version}",

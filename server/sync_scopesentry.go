@@ -16,7 +16,7 @@ import (
 // Asset sync (ScopeSentry data source).
 //
 // ScopeSentry is an ASM asset-mapping platform. Through its MCP interface it pulls subdomains, web apps, services and other assets along two dimensions, [project] / [task],
-// and maps them to ARTEX's company + asset model. The data source itself is
+// and maps them to ARCANE's company + asset model. The data source itself is
 // an http-transport MCP row named "ScopeSentry" (the url + X-API-Key header are stored in mcp_servers).
 //
 // Unlike the agent tool layer, mcphttp.Client.Call is used directly here to invoke MCP tools and get the raw JSON,
@@ -419,7 +419,7 @@ func (s *Server) ssPageAll(ctx context.Context, cl *mcphttp.Client, ssType strin
 	return items, truncated, nil
 }
 
-// ssIngest maps one ScopeSentry asset JSON to the ARTEX asset store and upserts it.
+// ssIngest maps one ScopeSentry asset JSON to the ARCANE asset store and upserts it.
 // Returns a non-empty error string on failure. synced is incremented per kind.
 func (s *Server) ssIngest(as *db.AssetStore, assetType string, raw json.RawMessage, synced map[string]int) string {
 	switch assetType {

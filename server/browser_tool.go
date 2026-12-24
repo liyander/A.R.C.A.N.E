@@ -19,7 +19,7 @@ func init() {
 func (s *Server) browserTools() []actool.CoreTool { return []actool.CoreTool{s.toolBrowser()} }
 
 const browserToolDesc = `A real headless Chrome you drive directly, for what curl cannot show: JavaScript-built pages, DOM XSS, clickjacking and framing, multi-step logins, anything that needs a page to run.
-Its traffic goes through the ARTEX proxy and is recorded. Each worker gets its own tab; cookies are shared across the task.
+Its traffic goes through the ARCANE proxy and is recorded. Each worker gets its own tab; cookies are shared across the task.
 Actions:
 - open {url}: load a page; returns status and a snapshot.
 - snapshot {max_chars}: the page as text, with [n] refs on links, buttons and inputs.

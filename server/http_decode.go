@@ -43,7 +43,7 @@ func decodeHTTPBody(head, body string) (string, string) {
 		}
 		data = out
 	}
-	head = head[:m[3]] + " (decoded by ARTEX)" + head[m[3]:]
+	head = head[:m[3]] + " (decoded by ARCANE)" + head[m[3]:]
 	return head, string(data)
 }
 
