@@ -287,7 +287,7 @@ func (d *DB) FindingsNeedingVerification(severities []string, since time.Time, l
 	rows, err := d.Query(`SELECT f.id FROM findings f
 WHERE f.created_at >= $1 AND lower(f.severity) IN (SELECT jsonb_array_elements_text($2::jsonb))
   AND f.status NOT IN ('false_positive','ignored','duplicate','resolved','fixed')
-  AND NOT EXISTS (SELECT 1 FROM agent_jobs j WHERE j.kind='verify' AND j.subject_id=f.id)
+  AND NOT EXISTS (SELECT 1 FROM agent_jobs j WHERE j.kind='verify' AND j.subject_id=f.id)`+notBenchmark("f.task_id")+`
 ORDER BY f.id LIMIT $3`, since, sev, limit)
 	if err != nil {
 		return nil, err
@@ -299,7 +299,7 @@ ORDER BY f.id LIMIT $3`, since, sev, limit)
 func (d *DB) TasksNeedingLessons(since time.Time, limit int) ([]int64, error) {
 	rows, err := d.Query(`SELECT t.id FROM tasks t
 WHERE t.status IN ('done','failed','timeout') AND t.completed_at >= $1 AND t.deleted_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM agent_jobs j WHERE j.kind='lessons' AND j.subject_id=t.id)
+  AND NOT EXISTS (SELECT 1 FROM agent_jobs j WHERE j.kind='lessons' AND j.subject_id=t.id)`+notBenchmark("t.id")+`
 ORDER BY t.id LIMIT $2`, since, limit)
 	if err != nil {
 		return nil, err
@@ -316,7 +316,7 @@ WHERE f.created_at >= $1
        OR EXISTS (SELECT 1 FROM poc_scripts s WHERE s.finding_id=f.id AND s.status='reproduced'))
   AND NOT EXISTS (SELECT 1 FROM playbooks p WHERE p.source_finding_id=f.id)
   AND NOT EXISTS (SELECT 1 FROM playbook_drafts p WHERE p.finding_id=f.id)
-  AND NOT EXISTS (SELECT 1 FROM agent_jobs j WHERE j.kind='playbook' AND j.subject_id=f.id)
+  AND NOT EXISTS (SELECT 1 FROM agent_jobs j WHERE j.kind='playbook' AND j.subject_id=f.id)`+notBenchmark("f.task_id")+`
 ORDER BY f.id LIMIT $2`, since, limit)
 	if err != nil {
 		return nil, err

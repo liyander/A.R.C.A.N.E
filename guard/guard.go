@@ -82,6 +82,13 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 		_ = json.Unmarshal(ev.Input, &in)
 		cmd = in.Text
 	}
+	if g.policyDB != nil {
+		if id, err := strconv.ParseInt(intercept.TaskIDFromContext(ctx), 10, 64); err == nil && id > 0 && fencedTool(ev.ToolName) {
+			if reason := fenceBlock(fenceTargets(id), ev.ToolName, string(ev.Input)); reason != "" {
+				return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
+			}
+		}
+	}
 	if reason := g.engagementBlock(ctx, ev); reason != "" {
 		return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
 	}

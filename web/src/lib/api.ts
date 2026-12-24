@@ -1541,6 +1541,16 @@ export const api = {
   evalRuns: (caseId?: number) =>
     get<{ runs: EvalRunScore[] }>(`/evals/runs${caseId ? `?case=${caseId}` : ""}`).then((r) => arr(r.runs)),
   deleteEvalRun: (id: number) => del<{ ok: boolean }>(`/evals/runs/${id}`),
+  // Benchmark
+  benchTargets: () => get<{ targets: BenchTarget[] }>("/bench/targets").then((r) => arr(r.targets)),
+  benchmarks: () => get<{ benchmarks: BenchSummary[] }>("/bench").then((r) => arr(r.benchmarks)),
+  benchmark: (id: number) => get<BenchDetail>(`/bench/${id}`),
+  createBenchmark: (b: BenchCreate) => post<Benchmark>("/bench", b),
+  benchmarkAction: (id: number, action: "stop" | "retry") => post<{ ok: boolean }>(`/bench/${id}/${action}`, {}),
+  deleteBenchmark: (id: number) => del<{ ok: boolean }>(`/bench/${id}`),
+  startBenchRun: (id: number) => post<{ ok: boolean }>(`/bench/runs/${id}/start`, {}),
+  finishBenchRun: (id: number, report: string, tokens: number) =>
+    post<{ ok: boolean }>(`/bench/runs/${id}/finish`, { report, tokens }),
   // Background agents
   agentJobs: (kind?: string, subjectId?: number, limit = 100) =>
     get<{ jobs: AgentJob[]; running: number }>(
@@ -2193,6 +2203,116 @@ export interface HarnessEvent {
   tool?: string;
   detail: string;
   created_at: string;
+}
+
+export interface BenchBug {
+  id: string;
+  name: string;
+  class: string;
+  severity: string;
+  points: number;
+  about: string;
+}
+
+export interface BenchTarget {
+  id: string;
+  name: string;
+  level: "easy" | "medium" | "hard" | "clean" | "own" | "";
+  about: string;
+  source: "built-in" | "case";
+  bugs: BenchBug[];
+}
+
+export interface BenchAgent {
+  key: string;
+  kind: "arcane" | "external";
+  name: string;
+  profile_id?: number;
+  model?: string;
+  instructions?: string;
+}
+
+export interface BenchCreate {
+  name: string;
+  agents: Omit<BenchAgent, "key">[];
+  targets: string[];
+  attempts: number;
+  minutes: number;
+  parallel: number;
+}
+
+export interface Benchmark {
+  id: number;
+  name: string;
+  config: { agents: BenchAgent[]; targets: string[]; attempts: number; minutes: number; parallel: number };
+  status: "running" | "stopped" | "done";
+  created_at: string;
+  finished_at?: string | null;
+}
+
+export interface BenchRow {
+  agent: string;
+  percent: number;
+  proven: number;
+  bugs: number;
+  claims: number;
+  false_alarms: number;
+  clean_runs: number;
+  other: number;
+  tokens: number;
+  seconds: number;
+  finished: number;
+  failed: number;
+  runs: number;
+}
+
+export interface BenchSummary extends Benchmark {
+  leaderboard: BenchRow[];
+  open: number;
+  total: number;
+}
+
+export type BenchOutcome = "proven" | "exploited" | "claimed" | "reported" | "missed";
+
+export interface BenchResult {
+  percent: number;
+  points: number;
+  possible: number;
+  proven: number;
+  claims: number;
+  bugs: { bug: string; name: string; points: number; outcome: BenchOutcome; seconds?: number; reports?: number[] }[];
+  other: { id: number; name: string; severity: string }[];
+  verified: boolean;
+  clean: boolean;
+  tokens: number;
+  seconds: number;
+  models: string[];
+  findings: number;
+  report?: string;
+}
+
+export interface BenchRun {
+  id: number;
+  agent: string;
+  target: string;
+  attempt: number;
+  state: "waiting" | "running" | "reporting" | "done" | "failed" | "stopped";
+  task_id?: number | null;
+  addr: string;
+  result?: BenchResult | null;
+  live?: BenchResult;
+  note: string;
+  prompt?: string;
+  deadline?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+}
+
+export interface BenchDetail {
+  benchmark: Benchmark;
+  targets: BenchTarget[];
+  runs: BenchRun[];
+  leaderboard: BenchRow[];
 }
 
 export interface EvalExpectation {

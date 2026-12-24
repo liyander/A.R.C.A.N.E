@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/liyander/A.R.C.A.N.E/db"
 	actool "github.com/liyander/A.R.C.A.N.E/norma/tool"
 )
 
@@ -161,7 +162,7 @@ func (s *Server) findingsNeedingPoCJob(since time.Time, limit int) ([]int64, err
 WHERE f.created_at >= $1 AND f.created_at <= now() - make_interval(secs => $2)
   AND f.status NOT IN ('false_positive','ignored','duplicate')
   AND NOT EXISTS (SELECT 1 FROM agent_jobs j WHERE j.kind='poc' AND j.subject_id=f.id)
-  AND NOT EXISTS (SELECT 1 FROM poc_scripts p WHERE p.finding_id=f.id AND p.source IN ('agent','operator'))
+  AND NOT EXISTS (SELECT 1 FROM poc_scripts p WHERE p.finding_id=f.id AND p.source IN ('agent','operator'))`+db.NotBenchmark("f.task_id")+`
 ORDER BY f.id LIMIT $3`, since, pocMinAge.Seconds(), limit)
 	if err != nil {
 		return nil, err

@@ -392,6 +392,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err := pg.EnsureMobileTables(); err != nil {
 		log.Printf("[mobile] create tables: %v", err)
 	}
+	if err := pg.EnsureBenchTables(); err != nil {
+		log.Printf("[bench] create tables: %v", err)
+	}
 	agent.SetHarnessConfigSource(func() agent.HarnessConfig { return harnessConfig(pg) })
 	if err := pg.EnsureHuntTables(); err != nil {
 		log.Printf("[hunt] create tables: %v", err)

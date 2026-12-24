@@ -62,6 +62,7 @@ type taskLLMRuntime struct {
 	// other source (council mode: each member's worker runs on its own profile).
 	// If the profile can't be built it falls back to the normal precedence.
 	pinnedProfile int64
+	benchmark     bool // one model from start to end, no stronger one to help
 }
 
 // pinned returns the pinned profile's provider when this runtime has one.
@@ -639,6 +640,11 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 	plannerRuntime := &taskLLMRuntime{s: s, taskID: t.ID, agentKey: "planner"}
 	workerRuntime := &taskLLMRuntime{s: s, taskID: t.ID, agentKey: "worker"}
 	mainRuntime := &taskLLMRuntime{s: s, taskID: t.ID, agentKey: "mainagent"}
+	if bt := s.benchTaskOf(t.ID); bt != nil { // an agent of a benchmark is judged on its own model only
+		for _, r := range []*taskLLMRuntime{goalRuntime, plannerRuntime, workerRuntime, mainRuntime} {
+			r.pinnedProfile, r.benchmark = bt.Agent.ProfileID, true
+		}
+	}
 	tx := transcript.NewStore(filepath.Join(s.m.dir, "transcripts"))
 	wk := s.newTaskWorker(workerRuntime, tx)
 	pl := agent.NewPlanner(plannerRuntime, "task-router", s.m.dir, tx, plannerRuntime.CompactionWindow(), s.agentMaxTurns("planner"))
@@ -678,7 +684,7 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 // worker settings. Council mode calls it once per member profile.
 func (s *Server) newTaskWorker(rt *taskLLMRuntime, tx *transcript.Store) *agent.Worker {
 	// escalatingProvider switches a run to the escalation profile when the harness escalates it.
-	wk := agent.NewWorker(escalatingProvider{base: rt, s: s, taskID: rt.taskID}, "task-router", s.m.dir, tx, rt.CompactionWindow(), s.agentMaxTurns("worker"))
+	wk := agent.NewWorker(escalatingProvider{base: rt, s: s, taskID: rt.taskID, fixed: rt.benchmark}, "task-router", s.m.dir, tx, rt.CompactionWindow(), s.agentMaxTurns("worker"))
 	wk.SetFindingRecorder(s.evidenceStore())
 	wk.SetCompactionWindowResolver(rt.CompactionWindow)
 	wk.SetNonStreaming(rt.nonStreaming) // follows the streaming switch of the task's currently active profile (read every round)

@@ -269,6 +269,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		log.Printf("[engine] no LLM provider configured — engine idle until set via /api/llm or env")
 	}
 	agent.TaskPrompt = s.mob().taskBrief
+	s.bench().resume() // the targets must be there before their tasks go on
 	s.restoreTaskRuntimes()
 	go s.mob().resumeAll() // analyses and assessments an earlier run left
 	go s.reconcileConcurrency()
@@ -854,6 +855,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/evals/cases/{id}/launch", s.evalLaunchAPI)
 	mux.HandleFunc("GET /api/evals/runs", s.evalRunsAPI)
 	mux.HandleFunc("DELETE /api/evals/runs/{id}", s.evalRunsAPI)
+	mux.HandleFunc("GET /api/bench/targets", s.benchTargetsAPI)
+	mux.HandleFunc("GET /api/bench", s.benchListAPI)
+	mux.HandleFunc("POST /api/bench", s.benchCreateAPI)
+	mux.HandleFunc("GET /api/bench/{id}", s.benchGetAPI)
+	mux.HandleFunc("DELETE /api/bench/{id}", s.benchActionAPI)
+	mux.HandleFunc("POST /api/bench/{id}/{action}", s.benchActionAPI)
+	mux.HandleFunc("POST /api/bench/runs/{id}/{action}", s.benchRunAPI)
 	mux.HandleFunc("GET /api/target-memory", s.targetMemoryAPI)
 	mux.HandleFunc("POST /api/target-memory", s.targetMemoryAPI)
 	mux.HandleFunc("DELETE /api/target-memory/{id}", s.targetMemoryAPI)

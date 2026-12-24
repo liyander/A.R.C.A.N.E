@@ -139,6 +139,7 @@ type escalatingProvider struct {
 	base   llm.Provider
 	s      *Server
 	taskID string
+	fixed  bool // a benchmark: never another model
 }
 
 // escalationDown remembers escalation profiles that failed (quota, bad key,
@@ -186,7 +187,7 @@ func escalationFailed(ctx context.Context, id int64, err error) bool {
 // pick returns the provider for this call, and the escalation profile id when
 // it is the escalation one (0 otherwise).
 func (p escalatingProvider) pick(ctx context.Context) (llm.Provider, context.Context, int64) {
-	if agent.EscalationFrom(ctx).Active() {
+	if !p.fixed && agent.EscalationFrom(ctx).Active() {
 		if id := harnessConfig(p.s.m.pg).EscalateProfile; id > 0 && escalationUsable(id) {
 			if sp, _, ok := p.s.providerForProfile(id); ok {
 				return sp, llmrec.WithTaskID(ctx, p.taskID), id
@@ -664,7 +665,9 @@ func (s *Server) launchEval(ctx context.Context, id int64, label string, profile
 	if err != nil {
 		return nil, 0, &httpErr{404, "case not found"}
 	}
-	opts := db.TaskCreateOptions{Name: "Eval: " + c.Name, TimeoutSeconds: c.TimeoutMinutes * 60}
+	// The run is held to its targets by the fence (server/bench.go, guard/fence.go).
+	// The targets of an engagement policy would take the shell away from it.
+	opts := db.TaskCreateOptions{Name: "Eval: " + c.Name, TimeoutSeconds: c.TimeoutMinutes * 60, InterceptRules: fenceRules(c.Targets)}
 	profileName := ""
 	if profileID > 0 {
 		p, _ := pg.ProfileByID(profileID)
@@ -680,10 +683,6 @@ func (s *Server) launchEval(ctx context.Context, id int64, label string, profile
 		return nil, 0, &httpErr{500, err.Error()}
 	}
 	taskID, _ := strconv.ParseInt(task.ID, 10, 64)
-	policy := &db.EngagementPolicy{TaskID: taskID, AllowedTargets: c.Targets, ExcludedTargets: []string{}, AllowedTools: []string{}}
-	if err := pg.SaveEngagementPolicy(ctx, policy); err != nil {
-		return nil, 0, &httpErr{500, "task created but scope policy could not be saved: "+err.Error()}
-	}
 	label = strings.TrimSpace(label)
 	if label == "" {
 		label = profileName

@@ -57,7 +57,8 @@ Thumbs.db
 *-events.csv
 
 # bench benchmark files (local output, do not commit)
-/bench/
+/bench/*
+!/bench/*.go
 /Dockerfile.bench
 /Dockerfile.bench.v2
 /.arcane/

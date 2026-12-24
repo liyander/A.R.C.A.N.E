@@ -23,6 +23,15 @@ Notable changes to this project are recorded in this file. The format follows [K
 - **Fixed after the first full AI runs:** one worker can no longer keep the phone screen while others wait; the automatic sign-in waits when you use the phone instead of giving up; agents cannot add targets to a mobile assessment; opening a screen that closes itself no longer hangs the run; a phone that hangs on a damaged saved state starts fresh after 75 seconds.
 - **More careful results:** merely opening a screen from another app is no longer called a successful attack, failures go to the right MASVS control, and the debug certificate is rated medium.
 
+### Benchmark
+
+- **New page** (Platform → Benchmark): several AI agents attack the same targets, with the same task and time. Compare your models, one model with different instructions, or ARCANE with an outside agent such as Claude Code or Codex. You see a leaderboard, a result for every bug, tokens, time and false alarms. Repeat each run up to ten times, because one attempt may be luck.
+- **Four practice applications are built in**: Corner Shop (easy), Staff Portal (medium), Ledger (hard) and Press Office, which has no bugs and shows who raises false alarms. Nothing has to be installed. They hold everything in memory, and each run gets a fresh copy on an address of its own.
+- **Scores rest on proof**: every bug guards a random value, and the target notices when it gets out. Exploited and reported earns full points, exploited but not reported half, a claim without an exploit nothing. Your own evaluation cases can be used too; they are scored by keywords.
+- Benchmark runs use only their chosen model, get no hints from earlier findings, and start no background agents. A benchmark goes on after a restart of ARCANE.
+- **Outside agents** are started by you on the same computer: ARCANE opens the target, gives you the prompt and scores the report you paste.
+- **Fixed: agent evaluations could hardly score.** Their scope rule refused the shell and most tool calls. Evaluations and benchmarks are now held to their targets by a check that leaves the shell usable: a call that names only other addresses is refused. It reads the call, so it does not stop a program written to hide its destination.
+
 ### Cost and reliability
 
 - **Prompt caching for Claude** (Anthropic format) covers tools, system prompt and the growing conversation. A simulated 20-step worker run costs about 78% less. `ARTEX_LLM_PROMPT_CACHE=off` turns it off; endpoints that reject `cache_control` are detected.

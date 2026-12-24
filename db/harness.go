@@ -364,7 +364,7 @@ func (d *DB) Recall(text string, excludeTaskID int64, limit, minScore int) ([]Re
 	fargs := append([]any{}, args...)
 	fargs = append(fargs, excludeTaskID)
 	rows, err = d.Query(`SELECT id, COALESCE(task_id,0), name, vulnclass, summary FROM findings
-WHERE status NOT IN ('false_positive','ignored','duplicate') AND COALESCE(task_id,0) <> $`+itoa(int64(len(fargs)))+`
+WHERE status NOT IN ('false_positive','ignored','duplicate') AND COALESCE(task_id,0) <> $`+itoa(int64(len(fargs)))+notBenchmark("findings.task_id")+`
   AND (`+strings.Join(fWhere, " OR ")+`) ORDER BY id DESC LIMIT 300`, fargs...)
 	if err != nil {
 		return nil, err
@@ -411,6 +411,9 @@ func (s *ExplorationStore) Recall(text string, limit, minScore int) ([]RecallIte
 	}
 	var taskID int64
 	_ = s.db.QueryRow(`SELECT id FROM tasks WHERE exploration_id=$1 ORDER BY id LIMIT 1`, s.expID).Scan(&taskID)
+	if s.db.isBenchTask(taskID) {
+		return nil, nil // every agent of a benchmark starts from nothing
+	}
 	return s.db.Recall(text, taskID, limit, minScore)
 }
 

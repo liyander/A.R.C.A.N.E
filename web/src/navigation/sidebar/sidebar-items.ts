@@ -44,6 +44,7 @@ import {
   Swords,
   Target,
   Terminal,
+  Trophy,
   Wrench,
 } from "lucide-react";
 
@@ -161,6 +162,7 @@ export const sidebarItems: NavGroup[] = [
       { id: "agents", title: "Agents", url: "/system/agents", icon: Bot },
       { id: "harness", title: "Agent harness", url: "/system/harness", icon: ShieldCheck },
       { id: "evals", title: "Agent evaluations", url: "/system/evals", icon: FlaskConical },
+      { id: "benchmark", title: "Benchmark", url: "/system/benchmark", icon: Trophy },
       { id: "background-agents", title: "Background agents", url: "/system/background-agents", icon: BotMessageSquare },
       { id: "audit", title: "Audit log", url: "/system/audit", icon: ShieldEllipsis },
       { id: "mcp", title: "MCP servers", url: "/system/mcp", icon: Plug },
