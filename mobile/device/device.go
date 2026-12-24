@@ -36,7 +36,9 @@ const (
 	defaultIdle       = 20
 
 	bootLimit = 6 * time.Minute
-	stopLimit = 60 * time.Second
+	// How long a resumed device may take to answer. It needs 5 to 25 seconds.
+	resumeLimit = 75 * time.Second
+	stopLimit   = 60 * time.Second
 	// What a comfortable start needs beside the guest's own memory. Measured: a
 	// 2 GB guest takes 2.3 GB from the host once booted and about 3.1 GB while
 	// apps run. With less the host moves idle programs out of the way, which
@@ -420,6 +422,9 @@ func (m *Manager) boot(ctx context.Context, set Settings, from string) (*instanc
 		}
 		switch {
 		case ctx.Err() != nil:
+			if quick && from == "" && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				m.dropQuickboot() // or the next start would hang the same way
+			}
 			return nil, ctx.Err()
 		case from != "":
 			m.opt.Logf("[mobile] starting from the saved state %q failed: %v", from, err)

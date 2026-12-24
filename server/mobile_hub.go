@@ -30,6 +30,8 @@ import (
 type mobTiming struct {
 	leaseWait    time.Duration // how long a tool waits for the screen
 	leaseIdle    time.Duration // a holder that does nothing this long loses it
+	leaseTurn    time.Duration // a holder keeps it this long while others wait
+	leaseGap     time.Duration // while others wait, a pause this long ends the turn
 	operatorWait time.Duration // how long a tool waits while the operator drives
 	poll         time.Duration
 	settle       time.Duration // pause after a gesture before reading the screen
@@ -39,7 +41,7 @@ type mobTiming struct {
 }
 
 var mobDefaultTiming = mobTiming{
-	leaseWait: 60 * time.Second, leaseIdle: 2 * time.Minute, operatorWait: 90 * time.Second,
+	leaseWait: 60 * time.Second, leaseIdle: 2 * time.Minute, leaseTurn: 90 * time.Second, leaseGap: 25 * time.Second, operatorWait: 90 * time.Second,
 	poll: 500 * time.Millisecond, settle: 700 * time.Millisecond, watch: 3 * time.Second,
 	baselineMax: 12 * time.Minute,
 }
@@ -149,7 +151,8 @@ type mobHolder struct {
 // mobLease gives the one screen to one worker at a time, first come first
 // served. A holder keeps it between calls, so a flow of taps cannot be
 // interleaved with another worker's, and loses it when its intent ends, when it
-// does nothing for a while, or when it lets go.
+// does nothing for a while, or when it lets go. While others wait, its turn also
+// ends after leaseTurn, between two calls; it is told so at its next one.
 type mobLease struct {
 	h       *mobHub
 	mu      sync.Mutex
@@ -158,7 +161,9 @@ type mobLease struct {
 	last    time.Time
 	busy    int
 	waiting []string
-	urgent  string // the sign-in handoff goes before everybody else
+	urgent  string               // the sign-in handoff goes before everybody else
+	want    map[string]time.Time // who was turned away lately, and still wants it
+	lost    map[string]time.Time // whose turn ended although it was not done
 }
 
 type mobBusyError struct {
@@ -185,9 +190,44 @@ func (l *mobLease) freeLocked(now time.Time) {
 		l.holder = mobHolder{}
 		return
 	}
+	if t := l.h.tm; t.leaseTurn > 0 && l.wantedLocked(now) && (now.Sub(l.since) > t.leaseTurn || now.Sub(l.last) > t.leaseGap) {
+		if l.lost == nil {
+			l.lost = map[string]time.Time{}
+		}
+		l.lost[l.holder.key] = now
+		l.holder = mobHolder{}
+		return
+	}
 	if now.Sub(l.last) > l.h.tm.leaseIdle || (now.Sub(l.last) > l.h.tm.poll && !l.h.holderAlive(l.holder.key)) {
 		l.holder = mobHolder{}
 	}
+}
+
+// wantedLocked says whether somebody other than the holder wants the screen: in
+// the queue now, or turned away a moment ago and likely to come back.
+func (l *mobLease) wantedLocked(now time.Time) bool {
+	for _, k := range l.waiting {
+		if k != l.holder.key {
+			return true
+		}
+	}
+	for k, t := range l.want {
+		if now.Sub(t) > l.h.tm.leaseTurn {
+			delete(l.want, k)
+		} else if k != l.holder.key {
+			return true
+		}
+	}
+	return false
+}
+
+// lostTurn says, once, that somebody else had the screen since key used it.
+func (l *mobLease) lostTurn(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.lost[key]
+	delete(l.lost, key)
+	return ok
 }
 
 // acquire takes the screen for who, waiting up to wait. The returned function
@@ -215,6 +255,7 @@ func (l *mobLease) acquire(ctx context.Context, who mobHolder, wait time.Duratio
 				l.since = now
 			}
 			leave()
+			delete(l.want, who.key)
 			l.holder, l.last = who, now
 			l.busy++
 			l.mu.Unlock()
@@ -243,6 +284,12 @@ func (l *mobLease) acquire(ctx context.Context, who mobHolder, wait time.Duratio
 				e.ahead++
 			}
 			leave()
+			if ctx.Err() == nil {
+				if l.want == nil {
+					l.want = map[string]time.Time{}
+				}
+				l.want[who.key] = now
+			}
 			l.mu.Unlock()
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

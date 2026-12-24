@@ -65,6 +65,18 @@ type mobAttackReq struct {
 	Auto                   bool                  `json:"auto"`
 }
 
+var mobScenarios = []string{"call", "provider", "link_hijack", "task_hijack", "redirect", "custom"}
+
+// scenarioInAction understands {action: "provider"} as run with that scenario.
+func (a *mobAttackReq) scenarioInAction() {
+	if slices.Contains(mobScenarios, a.Action) {
+		if a.Scenario == "" {
+			a.Scenario = a.Action
+		}
+		a.Action = "run"
+	}
+}
+
 func (h *mobHub) toolAttack() actool.CoreTool {
 	return h.tool(false, "mobile_attack",
 		"Prove a weakness the way a real attacker would: with a separate, ordinary app on the same device, or with a web page. adb results are not proof, these are. Actions: "+
@@ -78,7 +90,7 @@ func (h *mobHub) toolAttack() actool.CoreTool {
 			"ok=false can also mean no answer or no intent came. A SecurityException means the component is protected.",
 		map[string]any{
 			"action":           mobEnum("What to do (default run)", "run", "web_page", "marker", "source", "attach"),
-			"scenario":         mobEnum("run: which attack", "call", "provider", "link_hijack", "task_hijack", "redirect", "custom"),
+			"scenario":         mobEnum("run: which attack", mobScenarios...),
 			"component":        strParam("Class in the app under test, e.g. .ExportedActivity"),
 			"intent_action":    strParam("Intent action"),
 			"data":             strParam("Data URI, content:// address, or link"),
@@ -106,6 +118,7 @@ func (h *mobHub) toolAttack() actool.CoreTool {
 			if err := json.Unmarshal(in, &a); err != nil {
 				return "", fmt.Errorf("the input is not right: %w", err)
 			}
+			a.scenarioInAction()
 			switch a.Action {
 			case "", "run":
 				return c.attackRun(ctx, &a)
@@ -357,6 +370,17 @@ func mobSucceeded(a *mobAttackReq, sp mobile.AttackSpec, res []mobile.AttackStep
 
 var mobFrontHelpRe = regexp.MustCompile(`(?i)brought the test app back to the front`)
 
+// mobOnlyStarted says whether all that worked was starting something of the app:
+// nothing was read back, so nothing is proven yet.
+func mobOnlyStarted(res []mobile.AttackStepResult) bool {
+	for _, r := range res {
+		if r.OK && r.Kind != "start_activity" && r.Kind != "start_service" && r.Kind != "send_broadcast" && r.Kind != "sleep" {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *mobCall) attackRun(ctx context.Context, a *mobAttackReq) (string, error) {
 	h := c.h
 	atk := h.attacker()
@@ -431,6 +455,10 @@ func (c *mobCall) attackRun(ctx context.Context, a *mobAttackReq) (string, error
 		} else if len(sp.Permissions) == 0 {
 			verdict = "The attack worked, and the test app had no permission."
 		}
+	}
+	if run.worked && mobOnlyStarted(run.results) {
+		verdict = strings.Replace(verdict, "The attack worked", "Android let the test app start the component", 1) +
+			" That alone is no impact: look at the screenshot and at what the app did with the data before you report anything."
 	}
 	if a.Scenario == "task_hijack" && !run.worked {
 		verdict += " Newer Android versions restrict this, so it does not prove the app is safe on older ones: report it only as a lead, with the Android version you tested."

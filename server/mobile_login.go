@@ -171,7 +171,7 @@ func (r *mobRun) signIn(ctx context.Context, who, why string) string {
 			r.phase("login", "Signing in with the test account")
 			end, err := r.beginQuiet(d, cfg.RecordLogin)
 			if err == nil {
-				err = r.typeLogin(d, c, acc)
+				err = r.typeLoginPatiently(d, c, acc)
 			}
 			end()
 			if err == nil {
@@ -302,6 +302,31 @@ func (r *mobRun) askOperator(d mobile.Device, who, why string, cfg db.MobileAsse
 		return "skipped"
 	}
 	return "done"
+}
+
+// typeLoginPatiently starts over when the operator touched the phone meanwhile:
+// that is a reason to wait, not to go without a session.
+func (r *mobRun) typeLoginPatiently(d mobile.Device, c *mobCall, acc db.TaskAccount) error {
+	h := r.h
+	for try := 0; ; try++ {
+		err := r.typeLogin(d, c, acc)
+		if !errors.Is(err, mobile.ErrOperatorControl) || try == 3 {
+			return err
+		}
+		r.event("login", "You are using the phone. The automatic sign-in goes on when you give it back")
+		if err := h.waitOperator(r.ctx, d, h.loginWait()); err != nil {
+			return err
+		}
+		if err := d.Launch(r.ctx, r.app.Package); err != nil {
+			return err
+		}
+		h.pause(r.ctx, 2*h.tm.settle)
+		if nodes, err := d.UITree(r.ctx); err == nil && mobFrontPkg(d.Status(), nodes) == r.app.Package {
+			if form, button := mobLoginWall(nodes, r.app.Package); !form && !button && len(nodes) > 0 {
+				return nil // the operator signed in
+			}
+		}
+	}
 }
 
 // typeLogin fills in the app's own sign-in form.

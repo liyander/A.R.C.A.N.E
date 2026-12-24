@@ -86,6 +86,9 @@ func TestMobileToolPolicy(t *testing.T) {
 	if slices.Contains(with, "list_test_accounts") {
 		t.Error("list_test_accounts shows passwords")
 	}
+	if slices.Contains(without, "add_task_scope") || slices.Contains(with, "add_task_scope") {
+		t.Error("only the operator widens the scope of an app")
+	}
 	for _, n := range []string{"report_finding", "mobile_screen", "mobile_check", "record_fact"} {
 		if !slices.Contains(without, n) {
 			t.Errorf("%s is missing", n)
@@ -140,6 +143,83 @@ func TestMobileLease(t *testing.T) {
 	end()
 	if err := <-got; err != nil {
 		t.Fatal("the sign-in goes next:", err)
+	}
+}
+
+func TestMobileLeaseTurns(t *testing.T) {
+	h := (&Server{}).mob()
+	h.tm = mobTiming{leaseWait: time.Second, leaseIdle: time.Hour, leaseTurn: 60 * time.Millisecond, leaseGap: time.Hour, poll: 5 * time.Millisecond}
+	ctx := context.Background()
+	a, b := mobHolder{key: "conv:1"}, mobHolder{key: "conv:2"}
+	use := func(w mobHolder, wait time.Duration) error {
+		end, err := h.lease.acquire(ctx, w, wait)
+		if err == nil {
+			end()
+		}
+		return err
+	}
+	if use(a, 0) != nil {
+		t.Fatal("the screen is free")
+	}
+	time.Sleep(80 * time.Millisecond)
+	if use(a, 0) != nil || h.lease.lostTurn(a.key) {
+		t.Fatal("nobody else wants it, so the turn goes on")
+	}
+	if err := use(b, time.Second); err != nil {
+		t.Fatal("a long turn ends when somebody waits:", err)
+	}
+	if !h.lease.lostTurn(a.key) || h.lease.lostTurn(a.key) {
+		t.Fatal("the first one learns it once")
+	}
+	end, err := h.lease.acquire(ctx, b, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if use(a, 100*time.Millisecond) == nil {
+		t.Fatal("a running action must not be cut short")
+	}
+	end()
+	if err := use(a, 0); err != nil {
+		t.Fatal("who was turned away gets the next turn:", err)
+	}
+}
+
+func TestMobileAgentSlips(t *testing.T) {
+	c := mobTestCall()
+	for in, want := range map[string]string{
+		"." + c.pkg() + ".Main": c.pkg() + "/" + c.pkg() + ".Main",
+		c.pkg() + ".Main":       c.pkg() + "/" + c.pkg() + ".Main",
+		".ui.Main":              c.pkg() + "/.ui.Main",
+		"Main":                  c.pkg() + "/.Main",
+	} {
+		if got, err := c.component(in); err != nil || got != want {
+			t.Errorf("%s: %s %v", in, got, err)
+		}
+	}
+	if got := mobLimited("am start -W -n a/b"); got != "timeout -k 2 12 cmd activity start -W -n a/b" || mobLimited("am broadcast -n a/b") != "am broadcast -n a/b" {
+		t.Error("only a start that waits needs a limit:", got)
+	}
+	a := mobAttackReq{Action: "provider"}
+	if a.scenarioInAction(); a.Action != "run" || a.Scenario != "provider" {
+		t.Error(a.Action, a.Scenario)
+	}
+}
+
+func TestMobileWeakProof(t *testing.T) {
+	if !mobOnlyStarted([]mobile.AttackStepResult{{Kind: "start_activity", OK: true}, {Kind: "sleep", OK: true}}) ||
+		mobOnlyStarted([]mobile.AttackStepResult{{Kind: "start_activity", OK: true}, {Kind: "provider_query", OK: true}}) {
+		t.Error("only what was read back proves something")
+	}
+	for name, want := range map[string]string{
+		"Cleartext storage of authentication credentials": "MASVS-STORAGE-1",
+		"WebView accepts an untrusted certificate":        "MASVS-NETWORK-1",
+		"Cleartext HTTP traffic":                          "MASVS-NETWORK-1",
+		"WebView reads local files":                       "MASVS-PLATFORM-2",
+		"Debuggable release build":                        "MASVS-RESILIENCE-4",
+	} {
+		if got := masvsOf(db.TaskFindingRef{Name: name}); got != want {
+			t.Errorf("%s: %s, not %s", name, got, want)
+		}
 	}
 }
 

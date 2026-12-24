@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,6 +89,15 @@ func (h *mobHub) toolScreen() actool.CoreTool {
 			}
 			defer done()
 			since := time.Now()
+			touches := !slices.Contains([]string{"", "snapshot", "wait", "screenshot", "clip"}, a.Action)
+			if h.lease.lostTurn(c.who.key) && touches {
+				// Another worker had the phone: what this one is aiming at may be gone.
+				out, err := c.see(ctx, d, false)
+				if err != nil {
+					return "", err
+				}
+				return "Not done: your turn on the screen had ended and another worker used it since. This is the screen now, so decide again (mobile_app launch starts the app anew).\n" + out, nil
+			}
 			switch a.Action {
 			case "", "snapshot":
 				return c.see(ctx, d, false)
@@ -472,6 +482,7 @@ func (c *mobCall) look(ctx context.Context, d mobile.Device, diff bool) (string,
 	if err != nil {
 		return "", false, err
 	}
+	c.h.lease.lostTurn(c.who.key) // it sees the screen as it is now
 	se := c.se
 	se.mu.Lock()
 	defer se.mu.Unlock()

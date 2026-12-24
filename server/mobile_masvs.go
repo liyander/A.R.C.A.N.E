@@ -123,6 +123,11 @@ func masvsOf(f db.TaskFindingRef) string {
 	}
 	low := strings.ToLower(f.Name + " " + f.Class + " " + f.Summary)
 	for _, m := range []struct{ words, id string }{
+		// What went wrong comes before where: a WebView that ignores TLS errors is a
+		// network problem, a password kept in clear a storage one.
+		{"cleartext storage|clear text storage|stored in clear|shared preferences|sharedpreferences|shared_prefs|insecure storage", "MASVS-STORAGE-1"},
+		{"untrusted certificate|certificate validation|tls error|ssl error|ssl pinning|certificate pinning", "MASVS-NETWORK-1"},
+		{"debuggable", "MASVS-RESILIENCE-4"},
 		{"webview|javascript interface|addjavascriptinterface", "MASVS-PLATFORM-2"},
 		{"deep link|deeplink|exported|content provider|broadcast|intent redirect|pendingintent|pending intent|task hijack|ipc", "MASVS-PLATFORM-1"},
 		{"tapjack|overlay|flag_secure|screenshot|recents", "MASVS-PLATFORM-3"},
@@ -132,9 +137,9 @@ func masvsOf(f db.TaskFindingRef) string {
 		{"hard-coded key|hardcoded key|hard-coded secret|hardcoded secret|encryption key", "MASVS-CRYPTO-2"},
 		{"cipher|ecb|md5|sha1|random|crypto", "MASVS-CRYPTO-1"},
 		{"logcat|log leak|backup|clipboard|external storage|shared storage", "MASVS-STORAGE-2"},
-		{"plaintext|plain text|shared preferences|sharedpreferences|sqlite|stored in clear|storage", "MASVS-STORAGE-1"},
+		{"plaintext|plain text|sqlite|storage", "MASVS-STORAGE-1"},
 		{"injection|path traversal|traversal|crash|denial of service|deserial", "MASVS-CODE-4"},
-		{"root detection|debuggable|tamper|frida|obfuscat", "MASVS-RESILIENCE-1"},
+		{"root detection|tamper|frida|obfuscat", "MASVS-RESILIENCE-1"},
 		{"outdated library|known vulnerab|cve-", "MASVS-CODE-3"},
 	} {
 		for _, w := range strings.Split(m.words, "|") {

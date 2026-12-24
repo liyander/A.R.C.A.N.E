@@ -20,6 +20,8 @@ Notable changes to this project are recorded in this file. The format follows [K
 - **Thirteen `mobile_*` agent tools**: screen, entry points, storage, logs, Frida hooks, WebViews, the app's own API requests replayed as another account, a separate attacker app for proof, a MASVS checklist, and a report.
 - Only ARCANE's own emulator is ever used, and only backend hosts you confirm are tested.
 - **Known limit:** a device state saved under very heavy load can be unusable. It is checked when it is restored, and the phone then starts without it.
+- **Fixed after the first full AI runs:** one worker can no longer keep the phone screen while others wait; the automatic sign-in waits when you use the phone instead of giving up; agents cannot add targets to a mobile assessment; opening a screen that closes itself no longer hangs the run; a phone that hangs on a damaged saved state starts fresh after 75 seconds.
+- **More careful results:** merely opening a screen from another app is no longer called a successful attack, failures go to the right MASVS control, and the debug certificate is rated medium.
 
 ### Cost and reliability
 

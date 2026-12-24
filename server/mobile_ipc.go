@@ -33,20 +33,32 @@ type mobShellOut struct {
 
 func (r mobShellOut) text() string { return strings.TrimSpace(r.Stdout + "\n" + r.Stderr) }
 
+// mobLimited bounds a start that waits: -W never returns when the screen closes
+// itself at once or the app shows a system question first. "am" is a script, and
+// ending it leaves the command it started running, so that one is called directly.
+func mobLimited(cmd string) string {
+	if rest, ok := strings.CutPrefix(cmd, "am start -W"); ok {
+		return "timeout -k 2 12 cmd activity start -W" + rest
+	}
+	return cmd
+}
+
 // asShell runs a command as the shell user (uid 2000).
 func (h *mobHub) asShell(ctx context.Context, d mobile.Device, cmd string) (mobShellOut, error) {
-	run := cmd
-	if strings.HasPrefix(cmd, "am start -W") {
-		// -W never returns when the app shows a system question first.
-		run = "timeout 12 " + cmd
-	}
-	r, err := d.Shell(ctx, "su shell "+run)
+	run := mobLimited(cmd)
+	// A backstop for commands that outlive their own limit.
+	lctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	r, err := d.Shell(lctx, "su shell "+run)
 	if err != nil {
+		if lctx.Err() != nil && ctx.Err() == nil {
+			err = errors.New("the device did not finish this command within 45 seconds")
+		}
 		return mobShellOut{}, err
 	}
 	low := strings.ToLower(r.Stderr + r.Stdout)
 	if r.Code != 0 && (strings.Contains(low, "su: not found") || strings.Contains(low, "su: inaccessible") || strings.Contains(low, "su: invalid") || strings.Contains(low, "su: permission denied")) {
-		r, err = d.Shell(ctx, run)
+		r, err = d.Shell(lctx, run)
 		return mobShellOut{ShellResult: r, asRoot: true}, err
 	}
 	return mobShellOut{ShellResult: r}, nil
@@ -81,6 +93,9 @@ func (h *mobHub) toolIPC() actool.CoreTool {
 			var a mobIPCReq
 			if err := json.Unmarshal(in, &a); err != nil {
 				return "", err
+			}
+			if a.URI == "" && strings.HasPrefix(a.Data, "content://") {
+				a.URI = a.Data
 			}
 			cmd, err := c.ipcCommand(&a)
 			if err != nil {
@@ -158,6 +173,9 @@ func (c *mobCall) component(v string) (string, error) {
 	}
 	if pkg != c.pkg() {
 		return "", fmt.Errorf("%s is another app. Only %s may be called", pkg, c.pkg())
+	}
+	if t := strings.TrimPrefix(cls, "."); strings.HasPrefix(t, pkg+".") {
+		cls = t // ".com.app.Main" means com.app.Main, not com.app.com.app.Main
 	}
 	if !mobClassRe.MatchString(strings.TrimPrefix(cls, ".")) {
 		return "", fmt.Errorf("%q is not a class name. mobile_static action entry_points lists them", v)

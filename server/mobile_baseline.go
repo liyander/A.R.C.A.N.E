@@ -449,7 +449,9 @@ func mobAllowedTools(hosts bool) []string {
 		}
 	}
 	for _, t := range agent.BuiltinToolSeeds() {
-		add(t.Key)
+		if t.Key != "add_task_scope" { // the scope is the hosts the operator confirmed
+			add(t.Key)
+		}
 	}
 	add(mobSortedKeys(mobToolBindings)...)
 	add("Read", "Write", "Edit", "LS", "sleep", "Skill", "TodoWrite", "delegate", "ToolSearch", "unlock_tool",

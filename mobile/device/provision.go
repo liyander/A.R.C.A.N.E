@@ -15,16 +15,8 @@ import (
 // settle takes a started emulator to the point where the device is usable:
 // booted, root, prepared, and with the recording state the caller wants.
 func (m *Manager) settle(ctx context.Context, in *instance, from string) error {
-	if err := m.waitBooted(ctx, in); err != nil {
+	if err := m.waitAnswering(ctx, in, from); err != nil {
 		return err
-	}
-	if err := m.becomeRoot(ctx, in); err != nil {
-		return err
-	}
-	if from != "" {
-		if err := in.checkResumed(ctx); err != nil {
-			return err
-		}
 	}
 	if err := m.provision(ctx, in); err != nil {
 		return err
@@ -39,6 +31,27 @@ func (m *Manager) settle(ctx context.Context, in *instance, from string) error {
 	m.setInfo(func(g *guestInfo) { g.bootedAt = time.Now() })
 	go m.poll(in)
 	return nil
+}
+
+// waitAnswering waits until Android has started and commands run as root. A
+// resumed device was up already: when it does not answer soon it never will.
+func (m *Manager) waitAnswering(ctx context.Context, in *instance, from string) error {
+	wctx, cancel := ctx, context.CancelFunc(func() {})
+	if from != "" {
+		wctx, cancel = context.WithTimeout(ctx, resumeLimit)
+	}
+	defer cancel()
+	err := m.waitBooted(wctx, in)
+	if err == nil {
+		err = m.becomeRoot(wctx, in)
+	}
+	if err == nil && from != "" {
+		err = in.checkResumed(wctx)
+	}
+	if err != nil && ctx.Err() == nil && wctx.Err() != nil {
+		return errBadState
+	}
+	return err
 }
 
 // waitUsable waits until Android's system service tells what is in front. The

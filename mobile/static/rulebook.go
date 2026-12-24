@@ -477,7 +477,7 @@ var rulebook = map[string]ruleInfo{
 		"Check the security rules.", "With the operator's consent for this host, one GET request: <database URL>/.json?shallow=true should answer \"Permission denied\"."},
 
 	// ---- Signing ----
-	"sign-debug": {"Signed with the Android debug certificate", "high", "MASVS-RESILIENCE-2", "CWE-321", "The debug key and its password are public, so anyone can sign an update of this app.", "Sign releases with a private release key.", "See the Signing section of this report."},
+	"sign-debug": {"Signed with the Android debug certificate", "medium", "MASVS-RESILIENCE-2", "CWE-321", "Development tools make this key on a developer's computer and protect it with a well-known password. Whoever gets a copy of that file can sign an update of this app. Stores refuse such a build.", "Sign releases with a private release key.", "See the Signing section of this report."},
 	"sign-weak":  {"Weak signing algorithm", "low", "MASVS-CRYPTO-1", "CWE-328", "The package is signed with MD5 or SHA-1, or with a short RSA key.", "Sign with SHA-256 and at least RSA 2048.", "See the Signing section of this report."},
 	"janus": {"Signature check can be bypassed on old Android versions (Janus)", "medium", "MASVS-RESILIENCE-2", "CWE-347",
 		"The package has only a v1 signature. On Android 5.0 to 8.0 without the December 2017 update, code can be added without breaking it (CVE-2017-13156).",
