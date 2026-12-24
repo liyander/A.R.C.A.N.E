@@ -12,6 +12,12 @@ Notable changes to this project are recorded in this file. The format follows [K
 - **Typeface and text size** can be chosen under System settings → Appearance; both are stored in the browser.
 - **Fixed:** the page-navigation row under the top bar was slightly transparent, so the page heading showed through it while scrolling. It is now opaque.
 
+### Security updates
+
+- **All 149 open dependency alerts resolved.** Next.js, zod, postcss and sharp are updated in the web interface; `golang.org/x/net`, `brotli` and `compress` in the program; `puppeteer-core` in the api-recon skill, which now needs Node.js 22.12 or later.
+- **Built with Go 1.26.12**, which fixes flaws in Go's own HTTP, certificate and upload handling. An older Go 1.26 downloads it automatically when building.
+- **Smaller install:** the `shadcn` command-line tool is no longer installed. ARCANE used only one style sheet from it, which is now part of the project.
+
 ### Mobile application testing
 
 - **New module** (Operate → Mobile app testing): upload an APK, and ARCANE reads its code and tests it on its own Android phone, which you watch and use live in the browser. ARCANE downloads and manages every part (emulator, Android image, Frida, Java, jadx) under its data folder; nothing else has to be installed. The phone needs hardware acceleration and about 2.3 to 3.1 GB of memory while it runs.

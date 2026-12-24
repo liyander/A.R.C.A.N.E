@@ -24,7 +24,7 @@ COPY web/ ./
 RUN NEXT_EXPORT=1 npm run build:static
 
 ########## Stage 2: Go backend (frontend embedded, static build) ##########
-FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS gobuild
+FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm AS gobuild
 ARG TARGETOS
 ARG TARGETARCH
 ARG ARCANE_BUILD_VERSION=dev
